@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CRGT Sample Workstation</title>
-<meta name="crgt-offline" content="v50">
+<meta name="crgt-offline" content="v51">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -222,6 +222,17 @@ body.mlearn .knob.mpick{outline:2px solid var(--accent)}
 .k-ptr{stroke:var(--ink);stroke-width:2.5;stroke-linecap:round}
 .knob.drag .k-val{stroke:var(--ink)}
 .knob.drag .kv{color:var(--accent)}
+/* v51: a value typed in (tap a knob's value, or Enter while a knob is focused) */
+.knob .kv{cursor:text;border-radius:4px;padding:0 3px}
+.knob .kv:hover{background:var(--inset)}
+.val-in{position:fixed;z-index:60;box-sizing:border-box;min-width:76px;height:24px;padding:0 6px;font:500 12px/22px var(--f-mono);font-variant-numeric:tabular-nums;text-align:center;
+  color:var(--ink);background:var(--inset);border:1px solid var(--accent);border-radius:6px;outline:none;box-shadow:var(--lift)}
+.val-in.bad{border-color:var(--hot);animation:valShake .24s}
+@keyframes valShake{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+.ed-act .ed-valw{display:flex;align-items:center;gap:4px}
+.ed-act .ed-val{width:92px;height:28px;box-sizing:border-box;padding:0 6px;font:500 12px/26px var(--f-mono);font-variant-numeric:tabular-nums;text-align:center;color:var(--ink);background:var(--inset);border:1px solid var(--line);border-radius:7px;outline:none}
+.ed-act .ed-val:focus{border-color:var(--accent)}
+.ed-act .ed-val.bad{border-color:var(--hot);animation:valShake .24s}
 .knob.off{opacity:.42}
 
 /* segmented controls */
@@ -1645,10 +1656,11 @@ html.wavefull .page{overflow:hidden}
         <button class="btn sm" id="ed-dup" type="button" title="A copy right after (⌘D, or ⌥-drag a note)">DUPLICATE</button>
         <span class="grp ed-z" id="ed-lenG" role="group" aria-label="Length"><button class="btn sm nud" id="ed-sh" type="button" aria-label="Shorter" title="Shorter by a grid step (⇧←)">−</button><span class="ed-zt" aria-hidden="true">LENGTH</span><button class="btn sm nud" id="ed-lg" type="button" aria-label="Longer" title="Longer by a grid step (⇧→)">+</button></span>
         <span class="grp" role="group" aria-label="Move"><button class="btn sm nud" id="ed-l" type="button" aria-label="Earlier by one grid step" title="Earlier (←)">◀</button><button class="btn sm nud" id="ed-r" type="button" aria-label="Later by one grid step" title="Later (→)">▶</button><button class="btn sm nud" id="ed-u" type="button" aria-label="Up: next note, slice or onset" title="Up (↑)">▲</button><button class="btn sm nud" id="ed-d" type="button" aria-label="Down: previous note, slice or onset" title="Down (↓)">▼</button></span>
+        <label class="ed-valw" id="ed-valw" hidden><span class="ed-zt">VALUE</span><input class="ed-val" id="ed-val" type="text" autocomplete="off" spellcheck="false" aria-label="Value of the selected points" title="Type a value for the selected points (Enter): in POSITION a time in the sample (1.250 s, 800 ms) or a % of the loop; in CONTROL as its knob shows it"></label>
         <button class="btn sm" id="ed-del" type="button" title="Delete (⌫)">DELETE</button>
       </div>
     </div>
-    <p class="desc ed-desc">Tap a note for its tools; drag to move it, its ends to resize; double-tap empty space (or DRAW) to add one. Hold, then drag to select several; tap a key at the left to hear it and pick its notes; tap empty space for the PASTE marker; tap VEL to switch to CHANCE. The tools act on the selection, or on every note. Keys: B draw · 0 mute · ⌘C ⌘V · ⌘E chop · ⌘J join · ⇧↑ ⇧↓ octave. ⤢ fills the screen; the arrows at the bottom of POS and CTRL make that lane big; DRAW there draws automation, replacing what it passes over (CONTROL can show any knob). In POS and CTRL, drag a box on empty space (a finger: hold, then drag) to select points, ⇧-click to add or drop one, ⌘A for the whole lane: drag one to move them all, ⌫ removes them.</p>
+    <p class="desc ed-desc">Tap a note for its tools; drag to move it, its ends to resize; double-tap empty space (or DRAW) to add one. Hold, then drag to select several; tap a key at the left to hear it and pick its notes; tap empty space for the PASTE marker; tap VEL to switch to CHANCE. The tools act on the selection, or on every note. Keys: B draw · 0 mute · ⌘C ⌘V · ⌘E chop · ⌘J join · ⇧↑ ⇧↓ octave. ⤢ fills the screen; the arrows at the bottom of POS and CTRL make that lane big; DRAW there draws automation, replacing what it passes over (CONTROL can show any knob). In POS and CTRL, drag a box on empty space (a finger: hold, then drag) to select points, ⇧-click to add or drop one, ⌘A for the whole lane: drag one to move them all, ⌫ removes them, VALUE (or Enter) sets them to a value you type. On any knob, tap its value (or press Enter) to type one.</p>
   </div>
 </div>
 <div class="fwin" id="fw-fx" hidden role="dialog" aria-labelledby="wf-h">
@@ -4698,7 +4710,7 @@ class WsHost{
     else if(m.type==='mclk'){
       if(this.mLen>0){
         const sr=this.sr, err=this.fr-(m.age||0)*sr/1000-this.mOrg, w=this.mW;
-        if(Math.abs(err)>Math.max(0.04,(m.tol||0)/1000)*sr){ this.mFix(err,true); w.length=0; }
+        if(Math.abs(err)>Math.max(0.04,(m.tol||0)/1000)*sr){ this.mFix(err,true); w.length=0; this.mWN=4; }   // (then the median of four: the first word after a stop can be off)
         else { const N=this.mWN||8; w.push(err); if(w.length>=N){ const s=w.slice().sort((a,b)=>a-b), md=(s[(N-1)>>1]+s[N>>1])/2; w.length=0; this.mWN=8; if(Math.abs(md)>Math.max(0.002*sr,0.25*(s[N-1]-s[0]))) this.mFix(md,false); } }
       }
     }
@@ -5668,6 +5680,115 @@ function onEngine(m){
   }
 }
 
+// ---------- v51: values typed in ----------
+// What a value says, as one number in a base unit (seconds, hertz; the rest as shown: %, dB, st, ct, ×…), or a word
+// ('off', 'hold', 'auto'…). It reads what the knobs show and what you type: "120 ms", "1.5s", "2.4k", "-6 dB", "L30",
+// "MAIN ÷4", "1/8", "½ bar"; a comma works as a decimal point.
+function valNum(str){
+  let x=String(str==null?'':str).trim().toLowerCase().replace(/[−–—]/g,m=>m==='−'?'-':m).replace(/,/g,'.').replace(/\s+/g,' ');
+  if(!x) return null;
+  if(/∞|inf/.test(x)) return {n:/-|−/.test(x)?-Infinity:Infinity,unit:''};
+  let m=/^([lr])\s*(\d*\.?\d+)$/.exec(x); if(m) return {n:(m[1]==='l'?-1:1)*parseFloat(m[2]),unit:'pan'};
+  if(x==='c') return {n:0,unit:'pan'};
+  m=/^([a-g])\s*([#b♯♭]?)\s*(-?\d+)$/.exec(x); if(m){ const pc={c:0,d:2,e:4,f:5,g:7,a:9,b:11}[m[1]]+(m[2]==='#'||m[2]==='♯'?1:m[2]?-1:0); return {n:(parseInt(m[3],10)+1)*12+pc,unit:'note'}; }   // a note: C4 = 60
+  m=/(\d*\.?\d+)\s*s\/cyc/.exec(x); if(m) return {n:1/parseFloat(m[1]),unit:'hz'};
+  x=x.replace(/½/g,'0.5').replace(/¼/g,'0.25').replace(/¾/g,'0.75');
+  m=/main\s*÷\s*(\d*\.?\d+)/.exec(x); if(m) return {n:parseFloat(m[1]),unit:'÷'};
+  m=/main\s*×\s*(\d*\.?\d+)/.exec(x); if(m) return {n:1/parseFloat(m[1]),unit:'÷'};
+  if(/=\s*main/.test(x)) return {n:1,unit:'÷'};
+  m=/^([-+]?)(\d*\.?\d+)\s*\/\s*(\d*\.?\d+)\s*([.t]?)$/.exec(x); if(m){ let f=parseFloat(m[2])/parseFloat(m[3]); if(m[4]==='.') f*=1.5; if(m[4]==='t') f*=2/3; return {n:(m[1]==='-'?-1:1)*f,unit:'/'}; }
+  const all=[...x.matchAll(/(\d*\.\d+|\d+)/g)]; if(!all.length) return {w:x};
+  const L=all[all.length-1], i=L.index; let n=parseFloat(L[1]);
+  // its sign: just before it (after a prefix such as ×, ^ or ±)
+  const pre=x.slice(0,i).replace(/\s+$/,''); if(/-$/.test(pre)) n=-n;
+  const unit=x.slice(i+L[1].length).trim().replace(/\s+/g,'');
+  const mul=unit==='ms'?0.001:unit==='min'?60:unit==='khz'||unit==='k'?1000:1;
+  return {n:n*mul,unit:unit==='k'?'khz':unit};
+}
+// the units a family of values can be typed in (a plain number is read in the unit shown first, then in these)
+const VAL_ALT={ms:['s'],s:['ms'],hz:['khz'],khz:['hz']};
+// The value of knob key for what was typed (null: it says nothing CRGT can read). A knob's display is a rounded,
+// monotone function of its travel u: the travel where the display steps from one value to the next is where the true
+// value is halfway between them, so interpolating between two such steps finds any value, finer than the display.
+function knobParse(key,typed,toV){
+  const s=SPECS[key]; if(!s) return null;
+  toV=toV||(knobs[key]&&knobs[key].toV)||(u=>vOfK(key,u,P[key]));
+  const tw=valNum(typed); if(!tw) return null;
+  const D0=u=>valNum(s.fmt(toV(u))), NS=240, samp=[];
+  for(let i=0;i<=NS;i++){ const u=i/NS, d=D0(u); samp.push({u,d,str:String(s.fmt(toV(u))).toLowerCase()}); }
+  if(tw.w!==undefined){ const h=samp.find(x=>x.str===tw.w)||samp.find(x=>x.str.startsWith(tw.w)); return h?{v:toV(h.u),exact:true}:null; }
+  if(!isFinite(tw.n)){ const h=samp.find(x=>x.d && x.d.n===tw.n); return h?{v:toV(h.u),exact:true}:null; }
+  const nums=samp.filter(x=>x.d && x.d.n!==undefined && isFinite(x.d.n)); if(nums.length<2) return null;
+  let lo=Infinity, hi=-Infinity; for(const x of nums){ lo=Math.min(lo,x.d.n); hi=Math.max(hi,x.d.n); }
+  // a plain number: in the unit the knob shows now, then in the others of its family
+  const cur=valNum(s.fmt(P[key]))||{}, cands=[];
+  if(tw.unit || !cur.unit){ cands.push(tw.n); }
+  else { for(const u of [cur.unit,...(VAL_ALT[cur.unit]||[]),'']){ const r=valNum(String(typed)+(u?' '+u:'')); if(r && isFinite(r.n)) cands.push(r.n); } }
+  const tol=(hi-lo)*1e-9; let T=cands.find(n=>n>=lo-tol && n<=hi+tol), clamped=false;
+  if(T===undefined){ T=Math.min(hi,Math.max(lo,cands[0])); clamped=true; }
+  // rising or falling with u?
+  let up=0, dn=0; for(let i=1;i<nums.length;i++){ const d=nums[i].d.n-nums[i-1].d.n; if(d>0) up++; else if(d<0) dn++; }
+  const sg=dn>up?-1:1, mono=up===0||dn===0;
+  // where the display is a word ('hold', 'off'), the value between the numbers either side of it
+  const D=u=>{ const r=D0(u); if(r && r.n!==undefined && isFinite(r.n)) return sg*r.n;
+    let a=null, b=null; for(const x of nums){ if(x.u<=u) a=x; else { b=x; break; } }
+    if(a && b) return sg*(a.d.n+(b.d.n-a.d.n)*(u-a.u)/(b.u-a.u)); const e=(hi-lo)*1e-9;
+    return a?sg*a.d.n+e:b?sg*b.d.n-e:0; }, X=sg*T;
+  if(!mono){   // a display that turns back ('flat 30%' … 'perc 20%'): the nearest with the same words, refined between its neighbours
+    const wp=x=>String(x).toLowerCase().replace(/[−-]?\d*\.?\d+/g,'').replace(/[%\s]/g,''), tw2=wp(typed)||wp(s.fmt(P[key]));
+    const same=nums.filter(x=>wp(x.str)===tw2), pool=same.length?same:nums;
+    let b=pool[0]; for(const x of pool) if(Math.abs(x.d.n-T)<Math.abs(b.d.n-T)) b=x;
+    let a=Math.max(0,b.u-1/NS), c=Math.min(1,b.u+1/NS);
+    if(same.length){ const ok2=u=>wp(s.fmt(toV(u)))===tw2; for(let k=0;k<30 && !ok2(a);k++) a=(a+b.u)/2; for(let k=0;k<30 && !ok2(c);k++) c=(c+b.u)/2; } for(let k=0;k<40;k++){ const m1=a+(c-a)/3, m2=c-(c-a)/3; if(Math.abs(D(m1)-X)<Math.abs(D(m2)-X)) c=m2; else a=m1; }
+    return {v:toV((a+c)/2),clamped}; }
+  // where the display first reaches x (pred false below, true above)
+  const edge=pred=>{ if(pred(0)) return [0,0]; if(!pred(1)) return [1,1]; let a=0, b=1; for(let k=0;k<52;k++){ const m=(a+b)/2; if(pred(m)) b=m; else a=m; } return [a,b]; };
+  const anchor=([a,b])=>({u:(a+b)/2,t:(D(a)+D(b))/2,a,b});
+  const e1=anchor(edge(u=>D(u)>=X));
+  if(e1.a===0 && e1.b===0) return {v:toV(0),clamped};
+  if(e1.a===1 && e1.b===1) return {v:toV(1),clamped};
+  const dAbove=D(e1.b), dBelow=D(e1.a);
+  let A, B;
+  if(dAbove===X){   // the display shows exactly that value over a stretch: between its two edges
+    const e2=anchor(edge(u=>D(u)>X)); A={u:e1.u,t:dBelow===-Infinity?X:(dBelow+X)/2}; B={u:e2.u,t:e2.b>=1&&D(1)===X?X:(X+D(e2.b))/2};
+  } else {
+    const m1=(dBelow+dAbove)/2;
+    if(X<m1){ const e0=anchor(edge(u=>D(u)>=dBelow)); A={u:e0.u,t:(D(e0.a)+dBelow)/2}; B={u:e1.u,t:m1}; }
+    else { const e2=anchor(edge(u=>D(u)>dAbove)); A={u:e1.u,t:m1}; B={u:e2.u,t:(dAbove+D(e2.b))/2}; }
+  }
+  let u=A.u; if(isFinite(A.t) && isFinite(B.t) && B.t!==A.t) u=A.u+(B.u-A.u)*(X-A.t)/(B.t-A.t);
+  let v=toV(Math.min(1,Math.max(0,u)));
+  // what you typed, exactly, when it is the value itself in the knob's own terms (2 → 2, not 1.99999; 37.5% → 0.375;
+  // +7 st → 2^(7/12); −6 dB → 10^(−6/20))
+  if(typeof v==='number' && !s.list) for(const c of [T,T/100,Math.pow(2,T/12),Math.pow(10,T/20),T/1000]){
+    if(!isFinite(c) || c<s.min-1e-12 || c>s.max+1e-12) continue;
+    if(Math.abs(c-v)<=1e-2*Math.max(1e-3,Math.abs(c))){ const r=valNum(s.fmt(c)); if(r && r.n!==undefined && Math.abs(r.n-T)<=Math.abs(valNum(s.fmt(v)).n-T)+1e-12){ v=s.int?Math.round(c):c; break; } } }
+  return {v,clamped};
+}
+// one small field over the value: Enter or leaving it sets it, Escape leaves it as it was
+const valIn=document.createElement('input'); valIn.className='val-in'; valIn.type='text'; valIn.autocomplete='off'; valIn.spellcheck=false; valIn.hidden=true; valIn.setAttribute('aria-label','Type a value');
+document.body.appendChild(valIn);
+let valOpen=null;
+function valEdit(anchor,o){
+  if(valOpen) valClose(true);
+  const r=anchor.getBoundingClientRect(), w=Math.max(76,r.width+16);
+  valIn.style.left=Math.round(Math.max(4,Math.min(innerWidth-w-4,r.left+r.width/2-w/2)))+'px'; valIn.style.top=Math.round(r.top+r.height/2-12)+'px'; valIn.style.width=w+'px';
+  valIn.inputMode=o.neg?'text':'decimal'; valIn.value=o.text; valIn.classList.remove('bad'); valIn.hidden=false; valOpen=o;
+  valIn.focus({preventScroll:true}); if(o.first!==undefined){ valIn.value=o.first; valIn.setSelectionRange(valIn.value.length,valIn.value.length); } else valIn.select();
+}
+function valClose(commit){
+  const o=valOpen; if(!o) return true;
+  if(commit && valIn.value.trim() && valIn.value!==o.text){ if(o.set(valIn.value)===false){ valIn.classList.remove('bad'); void valIn.offsetWidth; valIn.classList.add('bad'); return false; } }
+  valOpen=null; valIn.hidden=true; if(o.back) try{ o.back.focus({preventScroll:true}); }catch(e){}
+  return true;
+}
+valIn.addEventListener('keydown',e=>{ e.stopPropagation();
+  if(e.key==='Enter'||e.key==='Tab'){ e.preventDefault(); valClose(true); }
+  else if(e.key==='Escape'){ e.preventDefault(); valClose(false); } });
+valIn.addEventListener('blur',()=>{ if(valOpen && !valClose(true)){ valOpen=null; valIn.hidden=true; } });
+window.addEventListener('resize',()=>{ if(valOpen) valClose(true); });
+document.addEventListener('scroll',()=>{ if(valOpen) valClose(true); },true);
+
 // ---------- knobs ----------
 const knobs={}, segs={};
 let fxReady=false;   // the FX RACK window is built further down
@@ -5701,16 +5822,25 @@ function makeKnob(key,host){
     if(v!==P[key]){ const old=P[key]; P[key]=v; render(); changed(key,old); }
   }
   let drag=null, lastTap=0;
+  // v51: a value typed in, as precise as you like (between the steps the display shows): tap the value under the knob,
+  // or press Enter with the knob focused. Enter sets it, Escape leaves it.
+  const neg=(()=>{ try{ const a=valNum(s.fmt(toV(0))), b=valNum(s.fmt(toV(1))); return !!((a&&a.n<0)||(b&&b.n<0)||(a&&a.unit==='pan')); }catch(e){ return true; } })();
+  const typeIn=first=>valEdit(out,{text:s.fmt(P[key]),first,neg,back:el,set:t=>{
+    const r=knobParse(key,t,toV); if(!r) { msg(`${s.label}: type a value such as ${s.fmt(P[key])}.`,2200); return false; }
+    const old=P[key]; if(r.v!==old){ P[key]=r.v; render(); changed(key,old); }
+    msg(`${s.label} ${s.fmt(P[key])}${r.clamped?' (as far as it goes)':''}.`,1600); }});
   el.addEventListener('pointerdown',e=>{
     e.preventDefault(); el.focus({preventScroll:true});
     const now=performance.now();
-    if(now-lastTap<300){ lastTap=0; const old=P[key]; P[key]=s.def!==undefined?s.def:DEFAULTS[key]; render(); changed(key,old); return; }
+    if(now-lastTap<300 && !e.target.closest('.kv')){ lastTap=0; const old=P[key]; P[key]=s.def!==undefined?s.def:DEFAULTS[key]; render(); changed(key,old); return; }
     lastTap=now;
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY,u:toU(P[key])}; el.setPointerCapture(e.pointerId); el.classList.add('drag'); touching.add(key);
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,u:toU(P[key]),onV:!!e.target.closest('.kv'),moved:false}; el.setPointerCapture(e.pointerId); el.classList.add('drag'); touching.add(key);
   });
+  el.addEventListener('pointerup',e=>{ if(drag && e.pointerId===drag.id && drag.onV && !drag.moved){ lastTap=0; typeIn(); } });
   el.addEventListener('pointermove',e=>{
     if(!drag || e.pointerId!==drag.id) return;
     const k=e.shiftKey?0.25:1, span=e.pointerType==='touch'?240:200;
+    if(!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5) return; drag.moved=true;
     setU(drag.u+((e.clientX-drag.x)-(e.clientY-drag.y))/span*k);
   });
   const end=e=>{ if(drag && e.pointerId===drag.id){ drag=null; el.classList.remove('drag'); touching.delete(key); } };
@@ -5721,6 +5851,7 @@ function makeKnob(key,host){
     if(e.key==='ArrowUp'||e.key==='ArrowRight') d=st; else if(e.key==='ArrowDown'||e.key==='ArrowLeft') d=-st;
     else if(e.key==='PageUp') d=0.1; else if(e.key==='PageDown') d=-0.1;
     else if(e.key==='Home'){ setU(0); e.preventDefault(); return; } else if(e.key==='End'){ setU(1); e.preventDefault(); return; }
+    else if(e.key==='Enter' && !e.metaKey && !e.ctrlKey && !e.altKey){ e.preventDefault(); e.stopPropagation(); typeIn(); return; }   // (number keys still pick the players)
     else return;
     e.preventDefault();
     // step until the value actually changes, so arrow keys can leave a detent or an integer step
@@ -5729,7 +5860,7 @@ function makeKnob(key,host){
     setU(nu);
   });
   render();
-  knobs[key]={render,el,vAt,toU};   // (vAt: what a controller at 0 … 1 sets, for MIDI)
+  knobs[key]={render,el,vAt,toU,toV,typeIn};   // (vAt: what a controller at 0 … 1 sets, for MIDI)
 }
 function makeSeg(key,host,opts){
   host.setAttribute('role','group');
@@ -7183,20 +7314,26 @@ function makeCell(key,host){
   function render(){ const v=P[key]; bar.style.left=(50+Math.min(0,v)*50)+'%'; bar.style.width=(Math.abs(v)*50)+'%'; el.classList.toggle('on',v!==0); el.classList.toggle('neg',v<0); out.textContent=v===0?'0':fsgn(v); el.setAttribute('aria-valuenow',v.toFixed(2)); }
   function setV(v){ v=Math.min(1,Math.max(-1,v)); if(Math.abs(v)<0.02) v=0; v=Math.round(v*100)/100; if(v!==P[key]){ const old=P[key]; P[key]=v; render(); changed(key,old); } }
   let drag=null, lastTap=0;
+  // v51: an amount typed in (−1 … +1, or a percentage): tap its number, or press Enter while it is focused
+  const typeIn=first=>valEdit(out,{text:out.textContent,first,neg:true,back:el,set:t=>{ const r=valNum(t); if(!r || r.n===undefined || !isFinite(r.n)) return false;
+    const old=P[key]; setV(r.unit==='%'||Math.abs(r.n)>1?r.n/100:r.n); if(P[key]!==old) msg(`${s.label} ${P[key]===0?'0':fsgn(P[key])}.`,1400); }});
   el.addEventListener('pointerdown',e=>{
     e.preventDefault(); el.focus({preventScroll:true});
-    const now=performance.now(); if(now-lastTap<300){ lastTap=0; setV(0); return; } lastTap=now;
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY,v:P[key]}; el.setPointerCapture(e.pointerId); el.classList.add('drag'); touching.add(key);
+    const now=performance.now(); if(now-lastTap<300 && e.target!==out){ lastTap=0; setV(0); return; } lastTap=now;
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,v:P[key],onV:e.target===out,moved:false}; el.setPointerCapture(e.pointerId); el.classList.add('drag'); touching.add(key);
   });
-  el.addEventListener('pointermove',e=>{ if(!drag||e.pointerId!==drag.id) return; setV(drag.v+((e.clientX-drag.x)-(e.clientY-drag.y))/(e.pointerType==='touch'?160:130)*(e.shiftKey?0.25:1)); });
+  el.addEventListener('pointerup',e=>{ if(drag && e.pointerId===drag.id && drag.onV && !drag.moved){ lastTap=0; typeIn(); } });
+  el.addEventListener('pointermove',e=>{ if(!drag||e.pointerId!==drag.id) return; if(!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5) return; drag.moved=true; setV(drag.v+((e.clientX-drag.x)-(e.clientY-drag.y))/(e.pointerType==='touch'?160:130)*(e.shiftKey?0.25:1)); });
   const end=e=>{ if(drag&&e.pointerId===drag.id){ drag=null; el.classList.remove('drag'); touching.delete(key); } };
   el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end); el.addEventListener('lostpointercapture',end);
   el.addEventListener('keydown',e=>{
     let d=0; if(e.key==='ArrowUp'||e.key==='ArrowRight') d=0.05; else if(e.key==='ArrowDown'||e.key==='ArrowLeft') d=-0.05;
-    else if(e.key==='Delete'||e.key==='Backspace'||e.key==='0'){ e.preventDefault(); setV(0); return; } else return;
+    else if(e.key==='Delete'||e.key==='Backspace'||e.key==='0'){ e.preventDefault(); setV(0); return; }
+    else if(e.key==='Enter' && !e.metaKey && !e.ctrlKey && !e.altKey){ e.preventDefault(); e.stopPropagation(); typeIn(); return; }   // (number keys still pick the players)
+    else return;
     e.preventDefault(); setV(P[key]+d*(e.shiftKey?0.2:1));
   });
-  render(); knobs[key]={render,el};
+  render(); knobs[key]={render,el,typeIn};
 }
 // ---- MATRIX: the routes, one row each (source → destination, amount) ----
 const rtList=$('#rt-list'), rtAdd=$('#rt-add'), rtEmpty=$('#rt-empty'), mxBtn=$('#open-mx'), rtRows=[];
@@ -8188,9 +8325,11 @@ function ensureMips(J){
   engMips.add(sid);
 }
 // MAIN to the engines (LFO CLOCK MAIN): its length and how long ago its grid started
-let mainKey='', mainSent=0, mainSet=0;
+let mainKey='', mainSent=0, mainSet=0, mainRun=true;
 function syncMainToEngine(){
   const ck=M.click&&M.sync&&M.on&&M.len>0, now=performance.now();
+  // v51: the sound back after a stop: the page says where MAIN is four times a second for a while, as after setting it
+  const run=!!ctx && ctx.state==='running'; if(run && !mainRun) mainSet=now; mainRun=run;
   const k=[nodeReady,M.len,M.origin,M.on,M.bpm,M.sig,ck].join('|');
   // v50: once a second, where MAIN is now (the engine's count of it drifts from the page's, and stops with the audio)
   if(k===mainKey){ if(nodeReady && ctx && ctx.state==='running' && M.on && M.len>0 && now-mainSent>(now-mainSet<3000?250:1000)){ mainSent=now; post({type:'mclk',age:now-M.origin,tol:3000*(ctx.baseLatency||0)}); } return; }
@@ -10186,6 +10325,7 @@ gSync.addEventListener('change',()=>{
 // sideways zooms it), ↔ − + for time and ↕ − + for the lane you last touched, FIT to frame the selection or all of it.
 // Dragging an edit to the edge of a zoomed view scrolls it. Drag between two lanes to share their height. Each layer
 // keeps its own view.
+const edValW=$('#ed-valw'), edVal=$('#ed-val');   // v51: VALUE in the selection's tool bar
 const edBtn=$('#g-edit'), edBox=$('#ed-box'), edC=$('#ed-c'), edQ=$('#ed-q'), edGrid=$('#ed-grid'), edStr=$('#ed-str'), edSw=$('#ed-sw'), edQpos=$('#ed-qpos'), edLat=$('#ed-lat');
 const edDraw=$('#ed-draw'), edAct=$('#ed-act'), edDup=$('#ed-dup'), edSh=$('#ed-sh'), edLg=$('#ed-lg'), edLenG=$('#ed-lenG');
 const edPlay=$('#ed-play'), edSnapSel=$('#ed-snap'), edBySel=$('#ed-by'), edKeySel=$('#ed-key'), edZo=$('#ed-zo'), edZi=$('#ed-zi'), edVzo=$('#ed-vzo'), edVzi=$('#ed-vzi'), edFit=$('#ed-fit');
@@ -10283,6 +10423,33 @@ function edStartAuto(id,g,m,hit,px,py){
   ED.drag={kind:'edit',id,x0:px,y0:py,hit:Object.assign({},hit,{type:'auto',from:hit.type}),moved:false,g,m,S:m.S,src:L.src,selRaw,moreRaw,lane:A.lane,
     tp0:edXTu(g,px,m.S),vp0:edVYu(g,py),up0:edUY(g,py),it,lead,n:A.n,others:[]};
   ED.last={x:px,y:py}; ED.ver++; renderEd();
+}
+// v51: VALUE: the selected points set to a value you type. CONTROL: as its knob shows it (any precision; a switch: ON
+// or OFF; a choice: its name). POSITION: a time in the sample (1.250 s, 800 ms) or a % of the loop (or the file).
+const edCtlFmt=(k,v)=>SPECS[k]?SPECS[k].fmt(v):typeof v==='boolean'?(v?'ON':'OFF'):String(v).toUpperCase();
+function edPosFmt(v){ const S=I.sample; if(!S) return (Math.round(v*1000)/10)+'%'; return (edAbsV(v)*S.len/S.sr).toFixed(3)+' s'; }
+function edValText(A,h){
+  if(A.lane==='ctl'){ const p=h&&h.type==='cp'&&edIsSel(h.p.o)?h.p:A.ctl[0]; return edCtlFmt(ED.key,p.v); }
+  const v=h&&h.type==='tgrp'?h.tg.pts[0].v:h&&h.p&&(h.type==='pt'||h.type==='grp')?h.p.v:h&&h.pg?h.pg.pts[0].v:A.pos.length?A.pos[0].pts[0].v:A.taps[0].pts[0].v;
+  return edPosFmt(v); }
+function edPosParse(str){ const r=valNum(str); if(!r || r.n===undefined || !isFinite(r.n)) return null;
+  if(r.unit==='%') return edClamp(r.n/100,0,1);
+  const S=I.sample; if(!S) return edClamp(r.n,0,1);
+  return edClamp(edRelV(r.n*S.sr/S.len),0,1); }
+function edCtlParse(k,str){
+  if(SPECS[k]){ const r=knobParse(k,str); return r?r.v:null; }
+  const w=String(str).trim().toLowerCase(), old=P[k];
+  if(typeof old==='boolean'){ if(/^(on|1|yes|true)$/.test(w)) return true; if(/^(off|0|no|false)$/.test(w)) return false; return null; }
+  if(CHOICES[k]){ const c=CHOICES[k].find(x=>String(x).toLowerCase()===w)||CHOICES[k].find(x=>String(x).toLowerCase().startsWith(w)); return c===undefined?null:c; }
+  return null; }
+function edSetVal(str){
+  const L=edLayer(); if(!L) return false; const m=edModel(L), A=edSelAuto(m); if(!A.n) return false;
+  const v=A.lane==='ctl'?edCtlParse(ED.key,str):edPosParse(str); if(v===null || v===undefined) return false;
+  edBegin(); const mp=ED.map;
+  if(A.lane==='ctl') for(const p of A.ctl){ const e=mp.get(p.o); if(e) e.v=v; }
+  else { for(const x of A.pos) for(const p of x.pts){ const e=mp.get(p.o); if(e) e.v=v; }
+    for(const t of A.taps){ const grp=edGroup(mp.get(t.o)); if(grp) for(const e of grp.members) if(typeof e.pos==='number') e.pos=v; } }
+  edCommit(`${A.n>1?A.n+' points':'The point'} set to ${A.lane==='ctl'?edCtlFmt(ED.key,v):edPosFmt(v)}.`); renderEd(); return true;
 }
 function edDeleteAuto(m,A){
   edBegin(); const mp=ED.map; let k=0;
@@ -10632,8 +10799,9 @@ function edActUI(g,m,R){
   const L=edLayer(); let show=!!(L && ED.sel && !ED.drag && !fwEd.w.hidden);
   const notes=show?edSelNotes(m):[], h=show?edSelHit():null, A=show && !notes.length?edSelAuto(m):null, multi=!!A && A.n>1; if(!notes.length && !h && !multi) show=false;
   if(!show){ if(!edAct.hidden) edAct.hidden=true; return; }
-  const S=m.S, isN=notes.length>0, canDup=isN || (!multi && (h.type==='grp' || h.type==='tgrp')), canLen=notes.some(n=>n.g.end), k=[isN,canDup,canLen].join();
-  if(k!==ED.actK || edAct.hidden){ ED.actK=k; edDup.hidden=!canDup; edLenG.hidden=!canLen; edAct.hidden=false; ED.actWH=[edAct.offsetWidth,edAct.offsetHeight]; }
+  const S=m.S, isN=notes.length>0, canDup=isN || (!multi && (h.type==='grp' || h.type==='tgrp')), canLen=notes.some(n=>n.g.end), valOn=!isN && !!A && A.n>0, k=[isN,canDup,canLen,valOn].join();
+  if(k!==ED.actK || edAct.hidden){ ED.actK=k; edDup.hidden=!canDup; edLenG.hidden=!canLen; edValW.hidden=!valOn; edAct.hidden=false; ED.actWH=[edAct.offsetWidth,edAct.offsetHeight]; }
+  if(valOn && document.activeElement!==edVal){ const t=edValText(A,h); if(edVal.value!==t) edVal.value=t; edVal.classList.remove('bad'); }
   let x0=Infinity, x1=-Infinity, y0=Infinity, y1=-Infinity; const add=(a,b,c,d)=>{ x0=Math.min(x0,a); x1=Math.max(x1,b); y0=Math.min(y0,c); y1=Math.max(y1,d); };
   if(isN){ const rh=EL.NOTES/R.n; for(const n of notes){ const y=g.yN+(R.top-R.v(n.row))*rh, a=edTX(g,n.t0,S); add(a,Math.max(a+4,edTX(g,n.t1,S)),y,y+rh); } }
   else if(multi){ const pt=(t,y)=>{ const xx=edTX(g,t,S); add(xx-6,xx+6,y-6,y+6); };
@@ -10641,6 +10809,10 @@ function edActUI(g,m,R){
   else { const xx=edTX(g,edSelT(h),S), yy=h.type==='cp'?edYU(g,uOfK(ED.key,h.p.v)):edYV(g,edSelV(h)); add(xx-6,xx+6,yy-6,yy+6); }
   const [bw,bh]=ED.actWH, cx=(Math.max(x0,g.x0)+Math.min(x1,g.x0+g.w))/2, ya=edClamp(y0,EL.RUL,g.H), yb=edClamp(y1,EL.RUL,g.H), cy=(ya+yb)/2;
   const rh=EL.NOTES/R.n, rects=m.notes.filter(n=>!edIsSel(n.o) && R.v(n.row)>=R.lo && R.v(n.row)<=R.hi).map(n=>{ const y=g.yN+(R.top-R.v(n.row))*rh, a=edTX(g,n.t0,S); return [a,y,Math.max(a+4,edTX(g,n.t1,S)),y+rh]; });
+  // v51: nor on the automation points not selected (so they can still be ⇧-clicked)
+  if(!isN){ const pt=(t,y)=>{ const xx=edTX(g,t,S); if(xx>=g.x0-8 && xx<=g.x0+g.w+8) rects.push([xx-8,y-8,xx+8,y+8]); };
+    for(const pg of m.pos) for(const p of pg.pts) if(!edPtSel(pg,p)) pt(p.t,edYV(g,p.v));
+    for(const p of (m.params.get(ED.key)||[])) if(!edIsSel(p.o)) pt(p.t,edYU(g,uOfK(ED.key,p.v))); }
   // tried across the box: never on the selection, as few other notes and velocity stems under it as possible, close by
   const stems=notes.map(n=>edTX(g,n.t0,S)), xs=[cx-bw/2,x0,x1-bw,x1+18,x0-bw-18,4,g.W-bw-4], ymax=Math.max(EL.RUL+2,g.H-bh-4);
   let best=null, bs=Infinity;
@@ -11066,6 +11238,12 @@ $('#ed-r').addEventListener('click',()=>{ const L=edLayer(); if(L) edNudge(edSte
 $('#ed-u').addEventListener('click',()=>edNudge(0,1));
 $('#ed-d').addEventListener('click',()=>edNudge(0,-1));
 $('#ed-del').addEventListener('click',()=>edDeleteSel());
+edVal.addEventListener('focus',()=>{ edVal.dataset.was=edVal.value; edVal.select(); });
+const edValBad=()=>{ edVal.classList.remove('bad'); void edVal.offsetWidth; edVal.classList.add('bad'); msg('VALUE: '+(edSelAuto(edModel(edLayer())).lane==='ctl'?'type it as the knob shows it.':'a time in the sample (1.250 s) or a % of the loop.'),2200); };
+edVal.addEventListener('keydown',e=>{ e.stopPropagation();
+  if(e.key==='Enter'){ e.preventDefault(); if(edVal.value===edVal.dataset.was || edSetVal(edVal.value)){ edVal.dataset.was=edVal.value; edVal.blur(); } else edValBad(); }
+  else if(e.key==='Escape'){ e.preventDefault(); edVal.value=edVal.dataset.was||''; edVal.blur(); } });
+edVal.addEventListener('blur',()=>{ if(edVal.value!==edVal.dataset.was && edVal.value.trim()){ if(!edSetVal(edVal.value)) edValBad(); } edVal.dataset.was=edVal.value; renderEd(); });
 edDup.addEventListener('click',()=>edDuplicate());
 edSh.addEventListener('click',()=>edLen(-1)); edLg.addEventListener('click',()=>edLen(1));
 edDraw.addEventListener('click',()=>{ ED.draw=!ED.draw; renderEd(); msg(ED.draw?'DRAW: tap or drag on empty space to draw a note, tap a note to remove it. Two fingers or the ruler still scroll.':'DRAW off: tap a note to select it.',2600); });
@@ -11082,6 +11260,7 @@ document.addEventListener('keydown',e=>{
   if(mod && !e.altKey && k.toLowerCase()==='d'){ e.preventDefault(); edDuplicate(); return; }
   if(mod || e.altKey) return;
   if(k==='Delete'||k==='Backspace'){ e.preventDefault(); edDeleteSel(); }
+  else if(k==='Enter' && !edValW.hidden && !edAct.hidden){ e.preventDefault(); edVal.focus(); }
   else if(k==='ArrowLeft'||k==='ArrowRight'){ e.preventDefault(); const d=k==='ArrowRight'?1:-1; if(e.shiftKey) edLen(d); else edNudge(d*edStep(L.src),0); }
   else if(k==='ArrowUp'||k==='ArrowDown'){ e.preventDefault(); edNudge(0,k==='ArrowUp'?1:-1); }
 });
@@ -12202,7 +12381,7 @@ keysBtn.addEventListener('click',()=>setTimeout(secApply,0));
 let secW=innerWidth; window.addEventListener('resize',()=>{ if(innerWidth!==secW){ secW=innerWidth; secBase.clear(); secApply(); } });
 secReady=true; secApply();
 
-window.__ws={gcNow:()=>gcSamples(),auto:{m:()=>{ const L=edLayer(); if(!L || fwEd.w.hidden) return null; const m=edModel(L), g=edGeo(), S=m.S;
+window.__ws={gcNow:()=>gcSamples(),val:{num:valNum,parse:(k,t)=>{ const r=knobParse(k,t); return r?{v:r.v,shown:SPECS[k].fmt(r.v),clamped:!!r.clamped}:null; },keys:()=>Object.keys(knobs).filter(k=>SPECS[k]&&knobs[k].toV),uv:(k,u)=>knobs[k].toV(u),fmt:(k,v)=>SPECS[k].fmt(v)},auto:{m:()=>{ const L=edLayer(); if(!L || fwEd.w.hidden) return null; const m=edModel(L), g=edGeo(), S=m.S;
     return {S,key:ED.key,focus:ED.focus,grid:ED.grid,draw:ED.draw,n:edSelAuto(m).n,g:{x0:g.x0,w:g.w,yP:g.yP,yC:g.yC,POS:EL.POS,PAR:EL.PAR},
       pos:m.pos.map(pg=>({touch:!!pg.touch,t0:pg.t0,t1:pg.t1,pts:pg.pts.map(p=>({t:p.t,v:p.v,x:edTX(g,p.t,S),y:edYV(g,p.v),sel:edPtSel(pg,p)}))})),
       ctl:[...m.params].map(([k,a])=>({k,pts:a.map(p=>({t:p.t,v:p.v,u:uOfK(k,p.v),x:edTX(g,p.t,S),y:edYU(g,uOfK(k,p.v)),sel:edIsSel(p.o)}))}))}; },
