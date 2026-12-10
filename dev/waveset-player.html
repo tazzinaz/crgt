@@ -1587,7 +1587,7 @@ html.wavefull .page{overflow:hidden}
         <button class="btn sm" type="button" data-t="all" title="Every note (⌘A)">ALL</button>
         <button class="btn sm" type="button" data-t="same" title="Every note on the same rows as the selection (or tap a key at the left edge)">SAME PITCH</button>
         <button class="btn sm" type="button" data-t="others" title="The notes that are not selected">INVERT SEL</button>
-        <button class="btn sm" type="button" data-t="copy" title="Copy the selected notes (⌘C)">COPY</button>
+        <button class="btn sm" type="button" data-t="copy" title="Copy the selected notes, or the selected automation points (⌘C)">COPY</button>
         <button class="btn sm" type="button" data-t="paste" title="Paste at the insert marker (tap empty space to set it), or right after the selection (⌘V)">PASTE</button>
         <button class="btn sm" type="button" data-t="mute" title="Mute or unmute the notes: muted notes stay but do not play (0)">MUTE</button>
       </span>
@@ -1646,7 +1646,7 @@ html.wavefull .page{overflow:hidden}
         <button class="btn sm" id="ed-del" type="button" title="Delete (⌫)">DELETE</button>
       </div>
     </div>
-    <p class="desc ed-desc">Tap a note for its tools; drag to move it, its ends to resize; double-tap empty space (or DRAW) to add one. Hold, then drag to select several; tap a key at the left to hear it and pick its notes; tap empty space for the PASTE marker; tap VEL to switch to CHANCE. The tools act on the selection, or on every note. Keys: B draw · 0 mute · ⌘C ⌘V · ⌘E chop · ⌘J join · ⇧↑ ⇧↓ octave. ⤢ fills the screen; the arrows at the bottom of POS and CTRL make that lane big; DRAW there draws automation, replacing what it passes over (CONTROL can show any knob). In POS and CTRL, drag a box on empty space (a finger: hold, then drag) to select points, ⇧-click to add or drop one, ⌘A for the whole lane: drag one to move them all, ⌫ removes them, VALUE (or Enter) sets them to a value you type. On any knob, tap its value (or press Enter) to type one.</p>
+    <p class="desc ed-desc">Tap a note for its tools; drag to move it, its ends to resize; double-tap empty space (or DRAW) to add one. Hold, then drag to select several; tap a key at the left to hear it and pick its notes; tap empty space for the PASTE marker; tap VEL to switch to CHANCE. The tools act on the selection, or on every note. Keys: B draw · 0 mute · ⌘C ⌘V · ⌘E chop · ⌘J join · ⇧↑ ⇧↓ octave. ⤢ fills the screen; the arrows at the bottom of POS and CTRL make that lane big; DRAW there draws automation, replacing what it passes over (CONTROL can show any knob). In POS and CTRL, drag a box on empty space (a finger: hold, then drag) to select points, ⇧-click to add or drop one, ⌘A for the whole lane: drag one to move them all, ⌫ removes them, VALUE (or Enter) sets them to a value you type; ⌘C / COPY copies them, tap where they go and ⌘V / PASTE puts them there (replacing what was there), ⌘D / DUPLICATE right after. On any knob, tap its value (or press Enter) to type one.</p>
   </div>
 </div>
 <div class="fwin" id="fw-fx" hidden role="dialog" aria-labelledby="wf-h">
@@ -10437,6 +10437,49 @@ function edSetVal(str){
     for(const t of A.taps){ const grp=edGroup(mp.get(t.o)); if(grp) for(const e of grp.members) if(typeof e.pos==='number') e.pos=v; } }
   edCommit(`${A.n>1?A.n+' points':'The point'} set to ${A.lane==='ctl'?edCtlFmt(ED.key,v):edPosFmt(v)}.`); renderEd(); return true;
 }
+// v52: COPY and PASTE automation points, after Live: the selected points of a lane are copied as a stretch of time
+// (from the first of them); PASTE puts that stretch at the insert marker (tap empty space in any lane to set it), or
+// right after the selection, and replaces whatever that lane had in it (as DRAW does). Drags on the waveform and
+// fingers copied whole stay drags and fingers; single points stay points. CONTROL points pasted into another control
+// keep their place on its knob's travel. DUPLICATE: a copy right after. One UNDO step each.
+function edCopyAuto(m,A){
+  const pts=[], grps=[]; let a=Infinity, b=-Infinity; const span=t=>{ a=Math.min(a,t); b=Math.max(b,t); };
+  if(A.lane==='ctl') for(const p of A.ctl){ span(p.t); pts.push({t:p.t,v:p.v,u:uOfK(ED.key,p.v)}); }
+  else {
+    for(const x of A.pos){
+      if(x.whole && x.pg.touch){ const ev=x.pg.g.members.map(e=>{ const c=Object.assign({},e); delete c.o; delete c.gone; delete c.pass; return c; }); ev.forEach(e=>span(e.t)); grps.push(ev); }
+      else for(const p of x.pts){ span(p.t); pts.push({t:p.t,v:p.v}); } }
+    for(const t of A.taps){ const ev=t.g.members.map(e=>{ const c=Object.assign({},e); delete c.o; delete c.gone; delete c.pass; return c; }); ev.forEach(e=>span(e.t)); grps.push(ev); }
+  }
+  if(!isFinite(a)) return 0;
+  ED.aclip={lane:A.lane,key:A.lane==='ctl'?ED.key:'pos',span:b-a,pts:pts.map(p=>Object.assign(p,{dt:p.t-a})),grps:grps.map(ev=>ev.map(e=>Object.assign(e,{dt:e.t-a})))};
+  ED.lastClip='auto'; return A.n;
+}
+function edPasteAuto(at){
+  const c=ED.aclip, L=edLayer(); if(!c || !L) return;
+  const m=edModel(L), S=m.S, src=L.src, A=edSelAuto(m), key=c.lane==='ctl'?(ED.key||c.key):'pos', isPos=c.lane==='pos';
+  let t0=at!==undefined?at:ED.cur;
+  if(!(t0>=0)){ let e=-1; for(const x of A.pos) for(const p of x.pts) e=Math.max(e,p.t); for(const p of A.ctl) e=Math.max(e,p.t); for(const t of A.taps) e=Math.max(e,t.t1);
+    t0=e>=0?e+edGridStep(src):ED.v0*S; t0=edSnapCeilT(t0,src); }
+  if(t0>S-1){ msg('No room there: the take ends.',1800); return; }
+  const sr=ED.sel, mr=new Set(ED.more); edBegin();
+  // what the lane had in that stretch goes
+  const t1=t0+c.span; let cut=0;
+  for(const e of ED.work) if(!e.gone && e.k==='p' && e.key===key && e.t>=t0-0.5 && e.t<=t1+0.5){ e.gone=true; cut++; }
+  const made=[], sel=[];
+  for(const p of c.pts){ const t=t0+p.dt; if(t>S-0.5) continue;
+    const v=isPos||key===c.key?p.v:vOfK(key,p.u,P[key]), e={k:'p',key,v,t}; if(isPos) e.lk=true; ED.work.push(e); made.push(e); sel.push(e); }
+  for(const ev of c.grps){ if(t0+ev[0].dt>S-1) continue; const idm=new Map();
+    const cp=ev.map(x=>{ const e=Object.assign({},x); delete e.dt; e.t=Math.min(S-0.5,t0+x.dt); if(typeof e.id==='string'){ if(!idm.has(e.id)) idm.set(e.id,e.id+'.'+(++gSeq)); e.id=idm.get(e.id); } return e; });
+    cp[0].lk=true; ED.work.push(...cp); made.push(...cp); for(const e of cp) if(e.k==='p'||e.k==='ton') sel.push(e); }
+  if(!made.length){ edCancel(sr,mr); msg('No room there: the take ends.',1800); renderEd(); return; }
+  ED.work.sort((a,b)=>a.t-b.t);
+  // a drag on the waveform left with no points of its own goes (as with DRAW)
+  if(isPos) for(const grp of groupsOf(ED.work.filter(e=>!e.gone))) if(grp.kind==='pos' && grp.touch && !grp.members.some(e=>e.k==='p')) for(const e of grp.members) e.gone=true;
+  edSetSel(sel.filter(e=>!e.gone)); ED.cur=Math.min(S-1,t0+Math.max(c.span,edGridStep(src)));
+  const n=c.pts.length+c.grps.reduce((k,ev)=>k+ev.filter(e=>e.k==='p'||e.k==='ton'||e.k==='tmov').length,0);
+  edCommit(`${n>1?n+' points':'The point'} pasted at ${(t0/1000).toFixed(3)} s${c.lane==='ctl' && key!==c.key?' into '+((SPECS[key]&&SPECS[key].label)||key.toUpperCase()):''}${cut?' (replacing '+cut+')':''}.`); edReveal(); renderEd();
+}
 function edDeleteAuto(m,A){
   edBegin(); const mp=ED.map; let k=0;
   for(const x of A.pos){ const grp=edGroup(mp.get(x.pg.o)); if(!grp) continue;
@@ -10776,7 +10819,7 @@ function drawEd(){
   x.fillStyle=C.dim; for(let k=Math.ceil(t0v/1000/st-1e-9);k*st*1000<=S;k++){ const px=TX(k*st*1000); if(px>stop) break; x.fillRect(Math.round(px),EL.RUL-6,1,5); x.fillText((k*st).toFixed(st<0.01?3:st<1?2:0)+'s',px+3,EL.RUL/2-1); }
   x.fillStyle=src.q?C.accent:C.dim; x.fillText(src.q?'Q '+src.q.g:'FREE',4,EL.RUL/2-1);
   if(ED.zoom>1.01){ const a=g.x0+ED.v0*g.w, w=Math.max(4,g.w/ED.zoom); x.fillStyle=hexA(C.accent,0.5); x.fillRect(a,EL.RUL-3,w,2); x.fillStyle=C.accent; x.textAlign='right'; x.fillText(edFmtZ(ED.zoom),g.x0+g.w-4,EL.RUL/2-1); x.textAlign='left'; }
-  if(ED.cur>=0 && ED.cur<S){ const px=TX(ED.cur); if(px>=g.x0 && px<=g.x0+g.w){ x.fillStyle=hexA(C.accent,0.55); x.fillRect(Math.round(px),g.yN,1,EL.NOTES); x.fillStyle=C.accent; x.beginPath(); x.moveTo(px-5,EL.RUL-6); x.lineTo(px+5,EL.RUL-6); x.lineTo(px,EL.RUL); x.closePath(); x.fill(); } }
+  if(ED.cur>=0 && ED.cur<S){ const px=TX(ED.cur); if(px>=g.x0 && px<=g.x0+g.w){ x.fillStyle=hexA(C.accent,0.55); x.fillRect(Math.round(px),g.yN,1,EL.NOTES); x.fillRect(Math.round(px),g.yP,1,EL.POS); x.fillRect(Math.round(px),g.yC,1,EL.PAR); x.fillStyle=C.accent; x.beginPath(); x.moveTo(px-5,EL.RUL-6); x.lineTo(px+5,EL.RUL-6); x.lineTo(px,EL.RUL); x.closePath(); x.fill(); } }
   const ph=edPlayT(L); if(ph>=0){ const px=TX(ph); if(px>=g.x0 && px<=g.x0+g.w){ x.fillStyle=C.ink; x.fillRect(Math.round(px),0,1.5,g.H); } }
   edActUI(g,m,R); edToolsUI(m);
 }
@@ -10785,7 +10828,7 @@ function edActUI(g,m,R){
   const L=edLayer(); let show=!!(L && ED.sel && !ED.drag && !fwEd.w.hidden);
   const notes=show?edSelNotes(m):[], h=show?edSelHit():null, A=show && !notes.length?edSelAuto(m):null, multi=!!A && A.n>1; if(!notes.length && !h && !multi) show=false;
   if(!show){ if(!edAct.hidden) edAct.hidden=true; return; }
-  const S=m.S, isN=notes.length>0, canDup=isN || (!multi && (h.type==='grp' || h.type==='tgrp')), canLen=notes.some(n=>n.g.end), valOn=!isN && !!A && A.n>0, k=[isN,canDup,canLen,valOn].join();
+  const S=m.S, isN=notes.length>0, canDup=isN || multi || (!!h && (h.type==='grp' || h.type==='tgrp' || h.type==='pt' || h.type==='cp')), canLen=notes.some(n=>n.g.end), valOn=!isN && !!A && A.n>0, k=[isN,canDup,canLen,valOn].join();
   if(k!==ED.actK || edAct.hidden){ ED.actK=k; edDup.hidden=!canDup; edLenG.hidden=!canLen; edValW.hidden=!valOn; edAct.hidden=false; ED.actWH=[edAct.offsetWidth,edAct.offsetHeight]; }
   if(valOn && document.activeElement!==edVal){ const t=edValText(A,h); if(edVal.value!==t) edVal.value=t; edVal.classList.remove('bad'); }
   let x0=Infinity, x1=-Infinity, y0=Infinity, y1=-Infinity; const add=(a,b,c,d)=>{ x0=Math.min(x0,a); x1=Math.max(x1,b); y0=Math.min(y0,c); y1=Math.max(y1,d); };
@@ -10973,6 +11016,11 @@ function edDeleteSel(){
 }
 function edDuplicate(){
   const L=edLayer(); if(!L) return; const m=edModel(L), S=m.S, notes=edSelNotes(m), h=edSelHit();
+  // v52: automation points: copied, and pasted right after them (on the grid), without touching the clipboard
+  if(!notes.length){ const A=edSelAuto(m); if(A.n>1 || (h && (h.type==='pt' || h.type==='cp'))){ const keep=ED.aclip, kl=ED.lastClip; edCopyAuto(m,A); const c=ED.aclip;
+      let a=Infinity; for(const x of A.pos) for(const p of x.pts) a=Math.min(a,p.t); for(const p of A.ctl) a=Math.min(a,p.t); for(const t of A.taps) a=Math.min(a,t.t0);
+      const step=ED.grid==='off'?0:qStepMs(ED.grid,S); let off=Math.max(c.span,step||10); if(step>0) off=Math.max(step,Math.ceil(off/step-1e-6)*step);
+      const cur=ED.cur; edPasteAuto(a+off); ED.cur=cur; ED.aclip=keep; ED.lastClip=kl; return; } }
   let items=notes.map(n=>({o:n.o,t0:n.t0,t1:n.g.end?n.t1:n.t0+10}));
   if(!items.length && h && (h.type==='grp'||h.type==='tgrp')){ const pg=h.type==='grp'?h.pg:h.tg; items=[{o:pg.o,t0:pg.t0,t1:Math.max(pg.t0+10,pg.touch===false?pg.t0+10:pg.t1)}]; }
   if(!items.length) return;
@@ -11129,7 +11177,7 @@ const edEnd=e=>{
     if(D.rowsMoved){ ED.vw.notes={top:D.rows.top,n:D.rows.n}; ED.fit=false; } }
   else if(D.kind==='pan' && !D.moved){ if(!D.add) edSetSel([]);
     // a tap on empty space in the notes: the insert marker (PASTE puts notes there)
-    if(D.lane==='notes'){ const L=edLayer(); if(L){ ED.cur=edSnapT(edXT(D.g,D.x0,D.S),L.src); } } }
+    if(D.lane==='notes' || D.lane==='pos' || D.lane==='ctl'){ const L=edLayer(); if(L){ ED.cur=edSnapT(edXT(D.g,D.x0,D.S),L.src); } } }
   else if(D.kind==='adraw') edADrawEnd(D);
   else if(D.kind==='vpaint'){ if(D.hits) edCommit(D.hits+(ED.vlane==='chance'?' chances':' velocities')+' drawn.'); else edCancel(D.selRaw,D.moreRaw); }
   else if(D.kind==='gutter' && !D.moved && D.lane==='notes') edKeyTap(D);
@@ -11142,7 +11190,7 @@ const edEnd=e=>{
       else for(const p of (mm.params.get(ED.key)||[])) if(inB(edTX(g,p.t,S),edYU(g,uOfK(ED.key,p.v)))) got.push(p.o);
       const own=edLaneObjs(mm,D.lane), prev=D.add?[ED.sel,...ED.more].filter(o=>o && own.has(o)):[]; edSetSel([...new Set([...prev,...got])]);
       const n=edSelAuto(mm).n; msg(n?n+(n>1?' points selected: drag one to move them all, ⌫ to delete.':' point selected.'):'No points there.',2000); }
-    else if(!D.add) edSetSel([]); }
+    else { if(!D.add) edSetSel([]); const L=edLayer(); if(L) ED.cur=edSnapT(edXT(D.g,D.x0,D.S),L.src); } }   // v52: the insert marker (PASTE)
   else if(D.kind==='box'){
     if(D.moved){ const L=edLayer(), mm=edModel(L), R=edRows(mm), rh=EL.NOTES/R.n, g=D.g, a=Math.min(D.x0,D.bx1), b=Math.max(D.x0,D.bx1), c=Math.min(D.y0,D.by1), d=Math.max(D.y0,D.by1);
       const got=mm.notes.filter(n=>{ const y=g.yN+(R.top-R.v(n.row))*rh, x0=edTX(g,n.t0,mm.S), x1=Math.max(x0+4,edTX(g,n.t1,mm.S)); return x1>=a && x0<=b && y+rh>=c && y<=d; }).sort((p,q)=>p.t0-q.t0).map(n=>n.o);
@@ -11434,11 +11482,14 @@ const ED_TOOLS={
   same(){ const L=edLayer(); if(!L) return; const m=edModel(L), rows=new Set(edSelNotes(m).map(n=>n.row)); if(!rows.size){ msg('Select a note first (or tap a key at the left edge).',2000); return; }
     const got=m.notes.filter(n=>rows.has(n.row)).sort((a,b)=>a.t0-b.t0).map(n=>n.o), lead=ED.sel&&got.includes(ED.sel)?ED.sel:got[0]; edSetSel([lead,...got.filter(o=>o!==lead)]); renderEd(); msg(edCount(got.length,'note')+' on '+edCount(rows.size,'row')+'.',1600); },
   others(){ const L=edLayer(); if(!L) return; const m=edModel(L), got=m.notes.filter(n=>!edIsSel(n.o)).sort((a,b)=>a.t0-b.t0).map(n=>n.o); edSetSel(got); renderEd(); msg(got.length?edCount(got.length,'note')+' selected.':'Nothing else to select.',1400); },
-  copy(){ const L=edLayer(); if(!L) return; const m=edModel(L), T=edToolSet(m), ns=T.list.filter(n=>!n.f); if(!ns.length){ msg('No notes to copy.',1400); return; }
+  copy(){ const L=edLayer(); if(!L) return; const m=edModel(L), T=edToolSet(m);
+    if(!T.sel){ const A=edSelAuto(m); if(A.n){ const k=edCopyAuto(m,A); msg(`${k>1?k+' points':'1 point'} copied: tap where they go, then PASTE (⌘V).`,2200); edToolsUI(m,true); return; } }
+    const ns=T.list.filter(n=>!n.f); if(!ns.length){ msg('No notes to copy.',1400); return; }
     const a=Math.min(...ns.map(n=>n.t0)), b=Math.max(...ns.map(n=>n.t1));
-    ED.clip={span:b-a,notes:ns.map(n=>({dt:n.t0-a,len:Math.max(10,n.t1-n.t0),n:n.row,vel:n.vel,ch:n.ch,mu:n.mu}))};
+    ED.clip={span:b-a,notes:ns.map(n=>({dt:n.t0-a,len:Math.max(10,n.t1-n.t0),n:n.row,vel:n.vel,ch:n.ch,mu:n.mu}))}; ED.lastClip='notes';
     msg(edCount(ns.length,'note')+' copied'+(T.sel?'':' (all of them)')+': tap where they go, then PASTE.',2200); edToolsUI(m,true); },
-  paste(){ const c=ED.clip; if(!c){ msg('COPY some notes first.',1600); return; }
+  paste(){ if(ED.aclip && (ED.lastClip==='auto' || !ED.clip)){ edPasteAuto(); return; }
+    const c=ED.clip; if(!c){ msg('COPY some notes or points first.',1600); return; }
     edRun((it,m,src,T)=>{ const S=m.S; let t0=ED.cur;
       if(!(t0>=0)){ const sel=T.sel?T.list:[]; t0=sel.length?Math.max(...sel.map(n=>n.t1)):ED.v0*S; t0=edSnapCeilT(t0,src); }
       if(t0>S-10) return {fail:'No room there: the take ends.'};
@@ -11550,14 +11601,14 @@ function edLenStr(d){ if(M.sync){ const bt=beatMs(), bar=barMs(), six=d/(bt/4); 
 function edToolsUI(m,force){
   const L=edLayer(); if(!edToolsBox) return;
   // drawn every frame while a loop plays: worked out again only when the notes, the selection or a setting change
-  const memo=[L,m,ED.sel,ED.more.size,ED.scl,ED.sk,ED.clip,ED.vlane,ED.tab,I.P.eng,I.P.spMode,M.sync];
+  const memo=[L,m,ED.sel,ED.more.size,ED.scl,ED.sk,ED.clip,ED.aclip,ED.vlane,ED.tab,I.P.eng,I.P.spMode,M.sync];
   if(!force && ED.toolMemo && memo.every((v,i)=>v===ED.toolMemo[i])) return; ED.toolMemo=memo;
   const T=m?edToolSet(m):{list:[],sel:false}, ns=T.list.filter(n=>!n.f), R=m?edRows(m):null, sc=edScale();
   const chords=m?edChords(ns.map(n=>({n}))).filter(c=>c.length>1).length:0, byP=new Map(); for(const n of ns) byP.set(n.row,(byP.get(n.row)||0)+1);
   const canJoin=[...byP.values()].some(v=>v>1), outSc=sc?ns.some(n=>!edInSc(n.row,sc)):false, rows=new Set(ns.map(n=>n.row)).size;
-  const k=[!!L,T.sel,T.list.length,ns.length,chords,canJoin,outSc,rows,!!ED.clip,!!sc,ED.vlane,ED.tab,R&&R.sl].join();
+  const an=m && !T.sel?edSelAuto(m).n:0, k=[!!L,T.sel,T.list.length,ns.length,chords,canJoin,outSc,rows,!!ED.clip,!!ED.aclip,an,!!sc,ED.vlane,ED.tab,R&&R.sl].join();
   if(k!==ED.toolK || force){ ED.toolK=k;
-    const none=!L || !T.list.length, dis={all:!L||!m.notes.length,same:!T.sel,others:!T.sel||T.list.length===m.notes.length,copy:!ns.length,paste:!L||!ED.clip,mute:none,
+    const none=!L || !T.list.length, dis={all:!L||!m.notes.length,same:!T.sel,others:!T.sel||T.list.length===m.notes.length,copy:!ns.length && !an,paste:!L||(!ED.clip && !ED.aclip),mute:none,
       'oct-':none,'st-':none,'st+':none,'oct+':none,inv:none||rows<2,fit:none||!sc||!outSc,half:none,dbl:none,rev:none||T.list.length<2,leg:!ns.length,chop:!ns.length,join:!canJoin,hum:none,
       cresc:none||T.list.length<2,dim:none||T.list.length<2,'v-':none,'v+':none,vrnd:none,ch100:none,ch75:none,ch50:none,ch25:none,
       'strum+':!chords,'strum-':!chords,arp:!chords,chord:!ns.length,euclid:!L,seed:!L};
@@ -11626,7 +11677,7 @@ function edNewTake(){
   msg(`${gCap(gWhat(J,L))}: an empty take of ${(S/1000).toFixed(2)} s. Double-tap or DRAW to add notes, or GENERATE.`,3500);
 }
 edNewBtn.addEventListener('click',edNewTake);
-// keys while the editor is open: B DRAW, 0 MUTE, ⌘C ⌘V COPY PASTE, ⌘E CHOP, ⌘J JOIN, ⇧↑ ⇧↓ an octave
+// keys while the editor is open: B DRAW, 0 MUTE, ⌘C ⌘V COPY PASTE (notes or automation points), ⌘E CHOP, ⌘J JOIN, ⇧↑ ⇧↓ an octave
 document.addEventListener('keydown',e=>{
   if(fwEd.w.hidden || !sheetsClosed() || e.repeat || (e.target.closest && e.target.closest('input,select,textarea,.knob,.wave-box'))) return;
   const L=edLayer(), mod=e.metaKey||e.ctrlKey, k=e.key.toLowerCase();
@@ -11634,7 +11685,7 @@ document.addEventListener('keydown',e=>{
   if(!L) return;
   if(!mod && !e.altKey && e.shiftKey && (k==='arrowup'||k==='arrowdown') && ED.sel && !ED.drag){ e.preventDefault(); e.stopPropagation(); ED_TOOLS.tr(k==='arrowup'?12:-12); return; }
   if(mod && !e.altKey && k==='c' && (ED.sel || ED.more.size)){ e.preventDefault(); ED_TOOLS.copy(); return; }
-  if(mod && !e.altKey && k==='v' && ED.clip){ e.preventDefault(); ED_TOOLS.paste(); return; }
+  if(mod && !e.altKey && k==='v' && (ED.clip || ED.aclip)){ e.preventDefault(); ED_TOOLS.paste(); return; }
   if(!ED.sel || ED.drag) return;
   if(mod && !e.altKey && k==='e'){ e.preventDefault(); ED_TOOLS.chop(); return; }
   if(mod && !e.altKey && k==='j'){ e.preventDefault(); ED_TOOLS.join(); return; }
