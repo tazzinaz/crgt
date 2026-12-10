@@ -1223,7 +1223,7 @@ html.wavefull .page{overflow:hidden}
     <button class="btn" id="help" type="button" aria-pressed="true">HELP</button>
     <button class="btn icon" id="set-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="set-pop" aria-label="Settings" title="Settings: colour palettes"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="3.1" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 1.8v2.6M10 15.6v2.6M1.8 10h2.6M15.6 10h2.6M4.2 4.2l1.8 1.8M14 14l1.8 1.8M4.2 15.8L6 14M14 6l1.8-1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
     <button class="btn icon" id="fs" type="button" aria-pressed="false" aria-label="Full screen" title="Full screen: hides the viewer's bar" hidden><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path class="fs-in" d="M2 7V2h5M13 2h5v5M18 13v5h-5M7 18H2v-5" fill="none" stroke="currentColor" stroke-width="2"/><path class="fs-out" d="M7 2v5H2M18 7h-5V2M13 18v-5h5M2 13h5v5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
-    <input type="file" id="file" accept="audio/*,.wav,.aif,.aiff,.caf,.mp3,.m4a,.flac" hidden>
+    <input type="file" id="file" accept="audio/*,video/mp4,video/quicktime,video/webm,.wav,.wave,.bwf,.aif,.aiff,.aifc,.caf,.mp3,.m4a,.m4b,.mp4,.m4v,.mov,.aac,.flac,.ogg,.oga,.opus,.webm,.weba" hidden>
     <input type="file" id="sess-file" accept=".zip,application/zip" hidden>
     <div class="meta">
       <div class="meta-top"><div class="name" id="m-name">—</div>
@@ -1558,7 +1558,7 @@ html.wavefull .page{overflow:hidden}
       <button class="btn sm" id="ed-lat" type="button" aria-pressed="true" title="New takes and overdubs move back by the output latency, so they sit where you heard them">LAT COMP</button>
     </div>
     <div class="row ed-row">
-      <button class="btn sm" id="ed-draw" type="button" aria-pressed="false" title="DRAW (B): tap or drag on empty space to draw notes, tap a note to remove it; in the lower lane, drag across the stems to draw velocities">✎ DRAW</button>
+      <button class="btn sm" id="ed-draw" type="button" aria-pressed="false" title="DRAW (B): tap or drag on empty space to draw notes, tap a note to remove it; in the lower lane, drag across the stems to draw velocities; in POS and CTRL, draw automation (it replaces whatever it passes over)">✎ DRAW</button>
       <button class="btn sm" id="ed-prev" type="button" aria-pressed="true" title="PREVIEW: notes sound as you add, move or pick them">PREVIEW</button>
       <button class="btn sm" id="ed-fold" type="button" aria-pressed="false" title="FOLD: only the rows with notes (with a SCALE, the notes of the scale)">FOLD</button>
       <label class="lsel"><span>SCALE</span><select class="sel" id="ed-scl" aria-label="Scale"><option value="off">OFF</option></select></label>
@@ -1634,7 +1634,7 @@ html.wavefull .page{overflow:hidden}
         <button class="btn sm" id="ed-del" type="button" title="Delete (⌫)">DELETE</button>
       </div>
     </div>
-    <p class="desc ed-desc">Tap a note for its tools; drag to move it, its ends to resize; double-tap empty space (or DRAW) to add one. Hold, then drag to select several; tap a key at the left to hear it and pick its notes; tap empty space for the PASTE marker; tap VEL to switch to CHANCE. The tools act on the selection, or on every note. Keys: B draw · 0 mute · ⌘C ⌘V · ⌘E chop · ⌘J join · ⇧↑ ⇧↓ octave. ⤢ fills the screen; the arrows at the bottom of POS and CTRL make that lane big; DRAW there draws automation (CONTROL can show any knob).</p>
+    <p class="desc ed-desc">Tap a note for its tools; drag to move it, its ends to resize; double-tap empty space (or DRAW) to add one. Hold, then drag to select several; tap a key at the left to hear it and pick its notes; tap empty space for the PASTE marker; tap VEL to switch to CHANCE. The tools act on the selection, or on every note. Keys: B draw · 0 mute · ⌘C ⌘V · ⌘E chop · ⌘J join · ⇧↑ ⇧↓ octave. ⤢ fills the screen; the arrows at the bottom of POS and CTRL make that lane big; DRAW there draws automation, replacing what it passes over (CONTROL can show any knob). In POS and CTRL, drag a box on empty space (a finger: hold, then drag) to select points, ⇧-click to add or drop one, ⌘A for the whole lane: drag one to move them all, ⌫ removes them.</p>
   </div>
 </div>
 <div class="fwin" id="fw-fx" hidden role="dialog" aria-labelledby="wf-h">
@@ -4644,6 +4644,7 @@ class WsHost{
     this.sL=new Array(N).fill(null); this.sR=new Array(N).fill(null); this.sA=new Array(N).fill(false);
     // metronome: a click on every beat of MAIN's grid (higher on the first beat of a bar)
     this.fr=0; this.mLen=0; this.mOrg=0; this.beat=0; this.bpb=4; this.click=false; this.cb=-1; this.cA=0; this.cPh=0; this.cW=0;
+    this.mW=[];   // v50: how far MAIN here is from the page's, the last few times it said (frames)
     this.S=new Map();   // v48: sid -> {sr, lanes}: the samples, once each
   }
   handle(m){
@@ -4670,10 +4671,26 @@ class WsHost{
       for(const e of this.E) e.handle(m);
       this.mLen=m.len>0&&m.on?m.len*this.sr/1000:0; this.mOrg=this.fr-(m.age||0)*this.sr/1000;
       this.beat=m.beat>0?m.beat*this.sr/1000:0; this.bpb=Math.max(1,m.bpb|0||4); this.click=!!m.click;
-      this.cb=this.beat>0?Math.floor((this.fr-this.mOrg)/this.beat):-1;
+      this.cb=this.beat>0?Math.floor((this.fr-this.mOrg)/this.beat):-1; this.mW.length=0; this.mWN=4;
+    }
+    // v50: MAIN is counted here in audio frames and on the page in its own clock. They part when the sound stops for a
+    // moment (an interruption, the page frozen in the background: the audio clock stops, the page's goes on) and
+    // drift slowly apart anyway (two crystals). The page says once a second where MAIN is. Each word arrives late by
+    // part of a block of sound (more with a longer LATENCY), as the loops' notes do: a difference bigger than that
+    // (tol) is corrected at once; a smaller one only by the median of eight words, when it is more than 2 ms and
+    // more than a quarter of their spread, so the CLICK and LFOs on CLOCK MAIN stay with the loops without wobbling.
+    // Just after MAIN is set (a new engine's first blocks come in a rush) the page says it four times a second, and
+    // the first median is of four.
+    else if(m.type==='mclk'){
+      if(this.mLen>0){
+        const sr=this.sr, err=this.fr-(m.age||0)*sr/1000-this.mOrg, w=this.mW;
+        if(Math.abs(err)>Math.max(0.04,(m.tol||0)/1000)*sr){ this.mFix(err,true); w.length=0; }
+        else { const N=this.mWN||8; w.push(err); if(w.length>=N){ const s=w.slice().sort((a,b)=>a-b), md=(s[(N-1)>>1]+s[N>>1])/2; w.length=0; this.mWN=8; if(Math.abs(md)>Math.max(0.002*sr,0.25*(s[N-1]-s[0]))) this.mFix(md,false); } }
+      }
     }
     else { const e=this.E[m.inst|0]; if(e) e.handle(m); }
   }
+  mFix(d,big){ this.mFixN=(this.mFixN|0)+1; this.mFixL=d/this.sr*1000; this.mOrg+=d; for(const e of this.E) e.mOrg+=d; if(big) this.cb=this.beat>0?Math.floor((this.fr-this.mOrg)/this.beat):-1; }
   process(oL,oR,n){
     const t0=this.now(), ld=this.ld;
     if(this.L.length<n){ this.L=new Float32Array(n); this.R=new Float32Array(n); }
@@ -4712,7 +4729,7 @@ class WsHost{
       let a=this.cA, ph=this.cPh, w=this.cW;
       for(let j=0;j<n;j++){
         const b=Math.floor((this.fr+j-this.mOrg)/bt);
-        if(b!==this.cb){ this.cb=b; const acc=((b%this.bpb)+this.bpb)%this.bpb===0; a=acc?0.32:0.2; w=2*Math.PI*(acc?2400:1600)/sr; ph=0; }
+        if(b>this.cb){ this.cb=b; const acc=((b%this.bpb)+this.bpb)%this.bpb===0; a=acc?0.32:0.2; w=2*Math.PI*(acc?2400:1600)/sr; ph=0; }
         if(a>1e-4){ const s=Math.sin(ph)*a; oL[j]+=s; oR[j]+=s; ph+=w; a*=dk; }
       }
       this.cA=a; this.cPh=ph; this.cW=w;
@@ -4730,7 +4747,7 @@ class WsHost{
     let cut=0;
     if(this.guard && avg>0.85) for(const e of this.E) for(const v of e.voices) if(v.state===2 && v.relK>0.995){ v.release(true); cut++; }
     ld.cut+=cut;
-    if(this.post) this.post({type:'load',avg,peak:ld.pk,over:ld.ov,per,vc,cut,hi:this.hiRes,sr:this.sr});
+    if(this.post) this.post({type:'load',avg,peak:ld.pk,over:ld.ov,per,vc,cut,hi:this.hiRes,sr:this.sr,mfix:this.mFixN|0,mlast:this.mFixL||0});
     ld.t=0; ld.b=0; ld.pk=0; ld.ov=0; ld.last=this.fr;
   }
   // an error in one player: reported to the page (at most every 2 s per player)
@@ -4939,7 +4956,10 @@ function binMax(n,val,B){
 // spectral flux (transients), K-weighted loudness, chroma, spectral centroid (brightness), MFCC (timbre) and
 // spectral flatness (noisiness). Each SLICE BY mode turns one of them into a novelty curve and picks its peaks;
 // SENSITIVITY sets the threshold. Markers come back as sample positions inside [lo, hi).
-function sliceFeatures(chans,sr,cs){
+// v50: the work is set up here and done a frame at a time: all at once (sliceFeatures) or in slices for a long file
+// (sliceFeaturesCoop), whose analysis held the page for seconds
+function sliceFeatures(chans,sr,cs){ const w=sliceWork(chans,sr,cs); for(let t=0;t<w.T;t++) w.frame(t); w.fine(0,w.FT); return w.done(); }
+function sliceWork(chans,sr,cs){
   const x=chans[0], y=chans[1]||null, len=x.length, N=2048, K=N/2; cs=cs||1;
   let hop=512; while(len/hop>30000) hop*=2;
   const T=Math.max(1,Math.floor((len-N)/hop)+1), fft=new WsFFT(N), win=new Float64Array(N);
@@ -4952,7 +4972,7 @@ function sliceFeatures(chans,sr,cs){
   const NM=26, mel=f=>2595*Math.log10(1+f/700), imel=m=>700*(Math.pow(10,m/2595)-1), m0=mel(40), m1=mel(Math.min(16000,sr/2*0.95));
   const edges=[]; for(let j=0;j<NM+2;j++) edges.push(imel(m0+(m1-m0)*j/(NM+1))*N/sr);
   const re=new Float64Array(N), im=new Float64Array(N), mag=new Float64Array(K+1), prev=new Float64Array(K+1), mb=new Float64Array(NM);
-  for(let t=0;t<T;t++){
+  const frame=t=>{
     const o=t*hop; let e=0;
     for(let i=0;i<N;i++){ const v=(y?(x[o+i]+y[o+i])*0.5:x[o+i])*cs; re[i]=v*win[i]; im[i]=0; e+=v*v; }
     env[t]=Math.sqrt(e/N);
@@ -4972,12 +4992,13 @@ function sliceFeatures(chans,sr,cs){
     for(let j=0;j<NM;j++){ const a=edges[j], b=edges[j+1], c=edges[j+2]; let s=0; for(let k=Math.max(1,Math.floor(a));k<=Math.min(K,Math.ceil(c));k++){ const w=k<b?(k-a)/(b-a):(c-k)/(c-b); if(w>0) s+=w*mag[k]*mag[k]; } mb[j]=Math.log(s+1e-10); }
     for(let q=1;q<=12;q++){ let s=0; for(let j=0;j<NM;j++) s+=mb[j]*Math.cos(Math.PI*q*(j+0.5)/NM); mfcc[t*12+q-1]=s; }
     prev.set(mag);
-  }
+  };
   // a fine envelope (128-sample RMS every 64 samples) to place transients exactly
   const FH=64, FT=Math.max(1,Math.floor((len-128)/FH)+1), fine=new Float32Array(FT);
-  for(let j=0;j<FT;j++){ let e=0; const o=j*FH; for(let i=0;i<128;i++){ const v=y?(x[o+i]+y[o+i])*0.5:x[o+i]; e+=v*v; } fine[j]=Math.sqrt(e/128); }
-  let emax=1e-9; for(let t=0;t<T;t++) if(env[t]>emax) emax=env[t];
-  return {sr,N,hop,T,len,flux,loud,chroma,cent,mfcc,flat,env,emax,fine,FH};
+  const fineAt=(a,b)=>{ for(let j=a;j<b;j++){ let e=0; const o=j*FH; for(let i=0;i<128;i++){ const v=y?(x[o+i]+y[o+i])*0.5:x[o+i]; e+=v*v; } fine[j]=Math.sqrt(e/128); } };
+  const done=()=>{ let emax=1e-9; for(let t=0;t<T;t++) if(env[t]>emax) emax=env[t];
+    return {sr,N,hop,T,len,flux,loud,chroma,cent,mfcc,flat,env,emax,fine,FH}; };
+  return {T,FT,frame,fine:fineAt,done};
 }
 // change between the means of the frames before and after each frame (silent frames ignored)
 function segNovelty(F,dim,get,dist,w,t0,t1){
@@ -6001,6 +6022,7 @@ function audioHeal(){
 ['pointerdown','keydown','touchend'].forEach(t=>document.addEventListener(t,e=>{ if(t==='keydown' && e.repeat) return; audioHeal(); if(ctx){ bgOn(); wakeOn(); } },true));
 // a watch on the engine's clock: if it stops while the page is in front, the sound is shown as paused until the next tap
 setInterval(()=>{
+  syncMainToEngine();   // v50: also while the page draws nothing
   if(document.hidden || !ctx || !nodeReady || srBusy || performance.now()<busyUntil){ ctWatch=-1; if(performance.now()<busyUntil) CPU.at=performance.now(); return; }
   const t=ctx.currentTime, now=performance.now();
   if(ctx.state==='running'){ if(t!==ctWatch){ ctWatch=t; ctWatchAt=now; } else if(now-ctWatchAt>1500) audioBroken=true;
@@ -6017,6 +6039,7 @@ function onLoad(m){
   const now=performance.now(); CPU.at=now; CPU.avg=m.avg; CPU.sm=CPU.sm?CPU.sm*0.6+m.avg*0.4:m.avg; CPU.peak=m.peak; CPU.per=m.per||[]; CPU.vc=m.vc||[]; CPU.hi=m.hi!==false;
   if(m.over>0) CPU.late.push([now,m.over]); while(CPU.late.length && now-CPU.late[0][0]>60000) CPU.late.shift();
   if(m.cut) CPU.cut+=m.cut;
+  CPU.mfix=m.mfix|0; CPU.mlast=m.mlast||0;   // v50: MAIN corrections in the engine (how many, the last one in ms)
   renderCpu(); cpuAdvice();
 }
 // ---- SMART: blocks running late → the busiest player and what would lighten it, in the message line (once a minute)
@@ -6146,7 +6169,8 @@ function engSend(S){
   // a long sample (isLong): its float channels themselves go to the audio thread and the page keeps 16-bit ones;
   // one already kept so is sent as float made from those
   let data;
-  if(S.cs) data=S.chans.map(x=>toF32(x,S.cs));
+  if(S._fl){ data=S._fl; S._fl=null; }
+  else if(S.cs) data=S.chans.map(x=>toF32(x,S.cs));
   else if(moved && isLong(S)){ data=S.chans; const q=Math.max(S.peak,1e-9)/32767; S.chans=data.map(x=>toI16(x,q)); S.cs=q; }
   else data=S.chans.map(cp);
   const mk=d=>S.an.map((a,i)=>({data:d[i],bounds:cp(a.bounds),n:a.n,total:d[i].length,orderRms:cp(a.orderRms),orderLen:cp(a.orderLen),rms:cp(a.rms)}));
@@ -6164,14 +6188,22 @@ function engPrune(){
 function sendSample(J){
   const S=J.sample;
   if(!S){ sendTo(J.i,{type:'load',sr:48000,lanes:[]}); engPrune(); return; }   // an empty player
+  // v50: a long sample the engine no longer has (a new engine, UNDO back to it): its float copy is made again a slice
+  // at a time, the player silent meanwhile, instead of holding the page for the whole of it
+  if(S.cs && !S._fl && !engine && !engSids.has(sampleSid(S))){
+    sendTo(J.i,{type:'load',sr:48000,lanes:[]});
+    if(!S._prep) S._prep=(async()=>{ const f=[]; for(const x of S.chans) f.push(await toF32Coop(x,S.cs)); return f; })();
+    S._prep.then(f=>{ S._prep=null; if(engSids.has(sampleSid(S)) || !nodeReady || !inst.some(K=>K.sample===S)) return; S._fl=f; for(const K of inst) if(K.sample===S) sendSample(K); S._fl=null; }).catch(()=>{ S._prep=null; });
+    engPrune(); return;
+  }
   sendTo(J.i,{type:'load',sid:engSend(S)});
   ensureMips(J); engPrune();
 }
-function analyse(name,sr,chans,an){
+function analyse(name,sr,chans,an,sums){
   // the DC-blocked copies replace the decoded channels: they are what is drawn and played (edges are true crossings)
   an=an||chans.slice(0,2).map(x=>analyzeChannel(x,sr));
   chans=an.map(a=>{ const y=a.y; delete a.y; return y; });
-  let peak=1e-6; const sum=chans.map(x=>{ const s=summarize(x,4096); for(let b=0;b<4096;b++){ peak=Math.max(peak,-s.mn[b],s.mx[b]); } return s; });
+  let peak=1e-6; const sum=chans.map((x,i)=>{ const s=sums?sums[i]:summarize(x,4096); for(let b=0;b<4096;b++){ peak=Math.max(peak,-s.mn[b],s.mx[b]); } return s; });
   for(const a of an){
     let rmax=1e-9, lmin=Infinity, lmax=0;
     for(let k=0;k<a.n;k++){ if(a.rms[k]>rmax) rmax=a.rms[k]; const l=a.bounds[k+1]-a.bounds[k]; if(l<lmin) lmin=l; if(l>lmax) lmax=l; }
@@ -6184,9 +6216,82 @@ function analyse(name,sr,chans,an){
 // can be closed by the iPad); busyUntil keeps the engine watch from taking the page's long work for a stopped engine
 var busyUntil=0;   // (var: read by the engine watch, which is set up above)
 const yieldUI=()=>new Promise(r=>setTimeout(r,0));
+// v50: and now a long file is analysed in slices of about 8 ms, the page answering in between: a 10-minute file held
+// the page for over a second at a time (several on an iPad), and the loops, which keep time on the page, stopped.
+// A message channel gives the page back without the 4 ms a timer waits when it is asked again and again.
+const yq=[], ych=new MessageChannel(); ych.port1.onmessage=()=>{ const r=yq.shift(); if(r) r(); };
+const yieldNow=()=>new Promise(r=>{ yq.push(r); ych.port2.postMessage(0); });
+let coopT=0;
+async function coop(){ const t=performance.now(); if(t-coopT>8){ busyUntil=t+3000; await yieldNow(); coopT=performance.now(); } }
+// a loop over [0,n) in slices, the page answering between them
+async function coopFor(n,fn,step){ step=step||(1<<16); for(let a=0;a<n;a+=step){ fn(a,Math.min(n,a+step)); await coop(); } }
+async function analyzeChannelCoop(x,sr){
+  const N=x.length, MAX=8192, MIN=2, pts=[], Rk=1-2*Math.PI*20/(sr||48000), Y=x;
+  let last=-1, x1=0, yPrev=0, y=0;
+  await coopFor(N,(a,e)=>{
+    let L=last, X1=x1, YP=yPrev, Yv=y;   // locals in the loop (the closure's own variables are slower)
+    for(let i=a;i<e;i++){
+      const xi=x[i]; Yv=xi-X1+Rk*Yv; X1=xi; Y[i]=Yv;
+      if(i>0 && YP<0 && Yv>=0){
+        if(L<0){ pts.push(i); L=i; YP=Yv; continue; }
+        while(i-L>MAX){ L+=MAX; pts.push(L); }
+        if(i-L>=MIN){ pts.push(i); L=i; }
+      }
+      YP=Yv;
+    }
+    last=L; x1=X1; yPrev=YP; y=Yv;
+  });
+  if(pts.length<2){ pts.length=0; const step=Math.max(2,Math.min(1024,N>>1)); for(let i=0;i+step<=N;i+=step) pts.push(i); if(pts.length<2) pts.push(0,N); }
+  const bounds=Int32Array.from(pts); pts.length=0; const n=bounds.length-1, rms=new Float32Array(n);
+  await coopFor(n,(a,e)=>{ for(let k=a;k<e;k++){ const p=bounds[k], q=bounds[k+1]; let s=0; for(let i=p;i<q;i++) s+=Y[i]*Y[i]; rms[k]=Math.sqrt(s/(q-p)); } },1<<13);
+  const S=2097151;
+  const orderRms=await radixIndex(n,k=>Math.floor(Math.sqrt(Math.min(1,rms[k]))*S));
+  const orderLen=await radixIndex(n,k=>bounds[k+1]-bounds[k]);
+  return {bounds,n,rms,orderRms,orderLen,y:Y};
+}
+// the same order as sortedIndex (by key, then by index), by a stable radix sort in slices: two passes of 11 bits
+async function radixIndex(n,keyInt){
+  const K=new Int32Array(n); let bad=false;
+  await coopFor(n,(a,e)=>{ for(let i=a;i<e;i++){ const v=keyInt(i); if(!(v>=0 && v<2097152)) bad=true; K[i]=v; } });
+  if(bad) return sortedIndex(n,keyInt);
+  let o=new Int32Array(n), t=new Int32Array(n);
+  await coopFor(n,(a,e)=>{ for(let i=a;i<e;i++) o[i]=i; });
+  for(let sh=0;sh<22;sh+=11){
+    const c=new Int32Array(2049);
+    await coopFor(n,(a,e)=>{ for(let i=a;i<e;i++) c[((K[o[i]]>>sh)&2047)+1]++; });
+    for(let b=0;b<2048;b++) c[b+1]+=c[b];
+    const oo=o, tt=t;
+    await coopFor(n,(a,e)=>{ for(let i=a;i<e;i++){ const v=oo[i]; tt[c[(K[v]>>sh)&2047]++]=v; } });
+    o=tt; t=oo;
+  }
+  return o;
+}
+// (sliceWork is with sliceFeatures, outside this block; the slices are made here, where coopFor is)
+async function sliceFeaturesCoop(chans,sr,cs){ const w=sliceWork(chans,sr,cs); await coopFor(w.T,(a,e)=>{ for(let t=a;t<e;t++) w.frame(t); },16); await coopFor(w.FT,(a,e)=>w.fine(a,e),1<<13); return w.done(); }
+async function summarizeCoop(x,B){
+  const mn=new Float32Array(B), mx=new Float32Array(B), N=x.length;
+  await coopFor(B,(p,q)=>{ for(let b=p;b<q;b++){
+    const a=Math.floor(b*N/B), e=Math.max(a+1,Math.floor((b+1)*N/B)); let lo=1, hi=-1;
+    for(let i=a;i<e && i<N;i++){ const v=x[i]; if(v<lo) lo=v; if(v>hi) hi=v; }
+    if(lo>hi){ lo=0; hi=0; } mn[b]=lo; mx[b]=hi; } },Math.max(1,Math.floor(B*65536/Math.max(1,N))));
+  return {mn,mx};
+}
+async function toI16Coop(x,q){ const n=x.length, o=new Int16Array(n), r=1/q; await coopFor(n,(a,e)=>{ const X=x, O=o; for(let i=a;i<e;i++){ let v=X[i]*r; v=v<0?v-0.5:v+0.5; O[i]=v>=32767?32767:v<=-32767?-32767:v; } },1<<17); return o; }
+async function toF32Coop(x,q){ const n=x.length, o=new Float32Array(n); await coopFor(n,(a,e)=>{ for(let i=a;i<e;i++) o[i]=x[i]*q; },1<<17); return o; }
+async function halfbandCoop(x,g){
+  const n=x.length, m=Math.ceil(n/2), y=new Float32Array(m), H=HB, K=H.length; g=g||1;
+  await coopFor(m,(p,q)=>{ for(let i=p;i<q;i++){ const c=2*i; let s=0.5*x[c]; for(let k=0;k<K;k++){ const o=2*k+1; s+=H[k]*((c-o>=0?x[c-o]:0)+(c+o<n?x[c+o]:0)); } y[i]=s*g; } },1<<13);
+  return y;
+}
 async function analyseAsync(name,sr,chans){
-  const an=[]; for(const x of chans.slice(0,2)){ await yieldUI(); an.push(analyzeChannel(x,sr)); busyUntil=performance.now()+3000; }
-  await yieldUI(); return analyse(name,sr,chans,an);
+  const long=chans[0].length*Math.min(2,chans.length)>LONG_SAMPLES;
+  if(!long){ const an=[]; for(const x of chans.slice(0,2)){ await yieldUI(); an.push(analyzeChannel(x,sr)); busyUntil=performance.now()+3000; } await yieldUI(); return analyse(name,sr,chans,an); }
+  const an=[], sums=[];
+  for(const x of chans.slice(0,2)){ const a=await analyzeChannelCoop(x,sr); an.push(a); sums.push(await summarizeCoop(a.y,4096)); }
+  const S=analyse(name,sr,chans,an,sums);
+  // the 16-bit copy the page keeps is made here, a slice at a time; the float one goes to the audio thread as it is
+  if(nodeReady && !engine){ const q=Math.max(S.peak,1e-9)/32767, f=S.chans, c=[]; for(const x of f) c.push(await toI16Coop(x,q)); S._fl=f; S.chans=c; S.cs=q; }
+  return S;
 }
 // ENERGY / LENGTH curves of the lead channel; with LOOP on, only the wavesets inside the region (as the engine plays them)
 function curveOf(S,li,order,loop,ls,le){
@@ -6224,7 +6329,10 @@ function posOnSound(J){
   const pos=Math.max(0,(f-0.5)/B); P.pos=pos; sendTo(J.i,{type:'params',p:{pos}}); if(J===I){ dirty=true; ovDirty=true; } return true;
 }
 function pruneCache(){
+  undoTrim();
   const used=new Set(inst.map(J=>J.sampleId).filter(Boolean));
+  // a sample UNDO still holds stays findable, so loading that file again shares it instead of a second copy
+  for(const st of [undoStack,redoStack]) for(const x of st) for(const y of x.inst) if(y.sample && y.sampleId) used.add(y.sampleId);
   for(const k of [...sampleCache.keys()]) if(k!=='demo' && !used.has(k)) sampleCache.delete(k);
   const keep=undoIds(); for(const k of [...bytesById.keys()]) if(!used.has(k) && !keep.has(k)) bytesById.delete(k);
 }
@@ -6272,7 +6380,7 @@ async function pcmHead(blob){
   const t4=(v,o)=>String.fromCharCode(v.getUint8(o),v.getUint8(o+1),v.getUint8(o+2),v.getUint8(o+3));
   let v=await rd(0,12); if(v.byteLength<12) return null;
   const id=t4(v,0), kind=t4(v,8);
-  if(id==='RIFF' && kind==='WAVE'){
+  if((id==='RIFF' || id==='RF64' || id==='BW64') && kind==='WAVE'){
     let p=12, fmt=null;
     for(let k=0;k<256 && p+8<=blob.size;k++){
       v=await rd(p,8); const cid=t4(v,0); let sz=v.getUint32(4,true);
@@ -6280,10 +6388,10 @@ async function pcmHead(blob){
         fmt={tag,ch:f.getUint16(2,true),sr:f.getUint32(4,true),ba:f.getUint16(12,true),bits:f.getUint16(14,true)}; }
       else if(cid==='data'){
         if(!fmt) return null; const off=p+8, room=blob.size-off; if(!sz || sz===0xFFFFFFFF || sz>room) sz=room;
-        const bits=fmt.bits, B=bits>>3, flt=fmt.tag===3;
-        if(!(fmt.tag===1||flt) || fmt.ch<1 || !(fmt.sr>0) || !B || fmt.ba!==B*fmt.ch) return null;
-        if(flt? !(bits===32||bits===64) : !(bits===8||bits===16||bits===24||bits===32)) return null;
-        return {ch:fmt.ch,sr:fmt.sr,B,flt,be:false,u8:bits===8,off,ba:fmt.ba,frames:Math.floor(sz/fmt.ba)};
+        const bits=fmt.bits, B=bits>>3, flt=fmt.tag===3, law=fmt.tag===7?'u':fmt.tag===6?'a':null;
+        if(!(fmt.tag===1||flt||law) || fmt.ch<1 || !(fmt.sr>0) || !B || fmt.ba!==B*fmt.ch) return null;
+        if(flt? !(bits===32||bits===64) : law? bits!==8 : !(bits===8||bits===16||bits===24||bits===32)) return null;
+        return {ch:fmt.ch,sr:fmt.sr,B,flt,be:false,u8:bits===8 && !law,law,off,ba:fmt.ba,frames:Math.floor(sz/fmt.ba)};
       }
       p+=8+sz+(sz&1);
     }
@@ -6297,16 +6405,43 @@ async function pcmHead(blob){
         cm={ch:c.getUint16(0,false),frames:c.getUint32(2,false),bits:c.getUint16(6,false),sr:Math.round(m*Math.pow(2,e-63)),comp:kind==='AIFC'&&sz>=22?t4(c,18):'NONE'}; }
       else if(cid==='SSND'){
         if(!cm) return null; const h=await rd(p+8,8), off=p+16+h.getUint32(0,false);
-        const comp=cm.comp.toLowerCase(), flt=comp==='fl32'||comp==='fl64', le=comp==='sowt', bits=comp==='fl32'?32:comp==='fl64'?64:cm.bits, B=Math.ceil(bits/8);
-        if(!(comp==='none'||le||flt) || cm.ch<1 || !(cm.sr>0) || !B) return null;
-        if(flt? !(bits===32||bits===64) : !(bits===8||bits===16||bits===24||bits===32) || (le && bits!==16)) return null;
-        const ba=B*cm.ch; return {ch:cm.ch,sr:cm.sr,B,flt,be:!le,u8:false,off,ba,frames:Math.min(cm.frames,Math.floor((blob.size-off)/ba))};
+        const comp=cm.comp.toLowerCase(), flt=comp==='fl32'||comp==='fl64', le=comp==='sowt'||comp==='23ni', law=comp==='ulaw'?'u':comp==='alaw'?'a':null;
+        const bits=comp==='fl32'?32:comp==='fl64'?64:comp==='in24'||comp==='23ni'?24:comp==='in32'?32:law||comp==='raw '?8:cm.bits, B=Math.ceil(bits/8);
+        if(!['none','twos','sowt','23ni','in24','in32','fl32','fl64','ulaw','alaw','raw '].includes(comp) || cm.ch<1 || !(cm.sr>0) || !B) return null;
+        if(flt? !(bits===32||bits===64) : !(B>=1 && B<=4)) return null;
+        const ba=B*cm.ch; return {ch:cm.ch,sr:cm.sr,B,flt,be:!le,u8:comp==='raw ',law,off,ba,frames:Math.min(cm.frames,Math.floor((blob.size-off)/ba))};
       }
       p+=8+sz+(sz&1);
     }
   }
+  // v50: CAF (Core Audio Format): a 'desc' chunk says what the sound is, a 'data' chunk holds it (after a 4-byte edit
+  // count; a size of -1 means up to the end of the file). Big-endian unless flag 2; float when flag 1.
+  if(id==='caff'){
+    let p=8, d=null;
+    for(let k=0;k<256 && p+12<=blob.size;k++){
+      v=await rd(p,12); const cid=t4(v,0), hi=v.getUint32(4), lo=v.getUint32(8), o=p+12, toEnd=hi===0xFFFFFFFF && lo===0xFFFFFFFF, sz=toEnd?blob.size-o:hi*4294967296+lo;
+      if(cid==='desc'){ const c=await rd(o,32); if(c.byteLength<32) return null; d={sr:c.getFloat64(0),fmt:t4(c,8),fl:c.getUint32(12),bpp:c.getUint32(16),fpp:c.getUint32(20),ch:c.getUint32(24),bits:c.getUint32(28)}; }
+      else if(cid==='data'){
+        if(!d) return null; const off=o+4, size=Math.min(blob.size-off,sz-4), law=d.fmt==='ulaw'?'u':d.fmt==='alaw'?'a':null;
+        if(!(d.fmt==='lpcm'||law) || d.ch<1 || !(d.sr>0) || d.fpp!==1) return null;
+        const flt=!law && !!(d.fl&1), le=!law && !!(d.fl&2), bits=law?8:d.bits, B=Math.ceil(bits/8), ba=B*d.ch;
+        if(d.bpp && d.bpp!==ba) return null;
+        if(flt? !(bits===32||bits===64) : !(B>=1 && B<=4)) return null;
+        return {ch:d.ch,sr:Math.round(d.sr),B,flt,be:!le,u8:false,law,off,ba,frames:Math.max(0,Math.floor(size/ba))};
+      }
+      if(toEnd) break; p=o+sz;
+    }
+  }
   return null;
 }
+// G.711 A-law and mu-law bytes as values
+const LAW={};
+function lawTab(k){ if(LAW[k]) return LAW[k]; const T=new Float32Array(256);
+  for(let i=0;i<256;i++){ let x;
+    if(k==='u'){ const b=~i&255, e=(b>>4)&7, m=b&15; x=(((m<<3)+0x84)<<e)-0x84; if(b&0x80) x=-x; }
+    else { const b=i^0x55, e=(b>>4)&7, m=b&15; x=e===0?(m<<4)+8:((m<<4)+0x108)<<(e-1); if(!(b&0x80)) x=-x; }
+    T[i]=x/32768; }
+  return LAW[k]=T; }
 // one piece of n frames into channels (the first two) at frame f0
 function pcmPiece(ab,h,n,chans,f0){
   const C=chans.length, ch=h.ch, B=h.B, L=chans[0], R=chans[1];
@@ -6315,8 +6450,8 @@ function pcmPiece(ab,h,n,chans,f0){
     if(C>1) for(let i=0,k=0;i<n;i++,k+=ch){ L[f0+i]=V[k]*g; R[f0+i]=V[k+1]*g; } else for(let i=0,k=0;i<n;i++,k+=ch) L[f0+i]=V[k]*g;
     return;
   }
-  const u=new Uint8Array(ab), dv=new DataView(ab), le=!h.be;
-  const rdS=o=>{ if(h.flt) return B===4?dv.getFloat32(o,le):dv.getFloat64(o,le);
+  const u=new Uint8Array(ab), dv=new DataView(ab), le=!h.be, LT=h.law?lawTab(h.law):null;
+  const rdS=o=>{ if(LT) return LT[u[o]]; if(h.flt) return B===4?dv.getFloat32(o,le):dv.getFloat64(o,le);
     if(B===1) return h.u8?(u[o]-128)/128:dv.getInt8(o)/128;
     if(B===2) return dv.getInt16(o,le)/32768;
     if(B===3){ let v=le?(u[o]|u[o+1]<<8|u[o+2]<<16):(u[o]<<16|u[o+1]<<8|u[o+2]); if(v&0x800000) v-=0x1000000; return v/8388608; }
@@ -6330,19 +6465,25 @@ async function pieceId(blob){
   for(const a of [0,Math.max(0,Math.floor(sz/2)-M/2),Math.max(0,sz-M)]) c=crc32(c,new Uint8Array(await readFile(blob.slice(a,Math.min(sz,a+M)))));
   return 'w'+c.toString(16)+'-'+sz;
 }
+// the channels as read (the first two, at most MAX_SAMPLES), then their analysis
 async function pcmSample(blob,h,name,say){
+  const {ch,cut}=await pcmChans(blob,h,name,say);
+  if(say){ say(`Finding zero crossings in ${fmtMin(ch[0].length/h.sr)} of sound…`); await tick(); }
+  const S=await analyseAsync(name,h.sr,ch); if(cut) S.cut={frames:h.frames,sr:h.sr};
+  return S;
+}
+async function pcmChans(blob,h,name,say){
   const C=Math.min(2,h.ch), take=Math.min(h.frames,Math.floor(MAX_SAMPLES/C));
   const chans=Array.from({length:C},()=>new Float32Array(take)), step=Math.max(1,Math.floor((4<<20)/h.ba));
   let got=0, shown=-1;
   for(let f0=0;f0<take;f0+=step){
     const n=Math.min(step,take-f0), ab=await readFile(blob.slice(h.off+f0*h.ba,h.off+(f0+n)*h.ba)), m=Math.min(n,Math.floor(ab.byteLength/h.ba));
     if(m>0) pcmPiece(ab,h,m,chans,f0); got=f0+m; if(m<n) break;
-    const pc=Math.floor(got/take*10); if(say && pc!==shown){ shown=pc; say(`Reading ${name}: ${pc*10}%`); await new Promise(r=>setTimeout(r,0)); }
+    const pc=Math.floor(got/take*10); if(say && pc!==shown){ shown=pc; say(`Reading ${name}: ${pc*10}%`); }
+    busyUntil=performance.now()+3000; await yieldNow();
   }
-  const ch=got<take?chans.map(x=>x.subarray(0,got)):chans;
-  if(say){ say(`Finding zero crossings in ${fmtMin(got/h.sr)} of sound…`); await tick(); }
-  const S=await analyseAsync(name,h.sr,ch); if(take<h.frames) S.cut={frames:h.frames,sr:h.sr};
-  return S;
+  if(got<1) throw new Error('empty');
+  return {ch:got<take?chans.map(x=>x.subarray(0,got)):chans,cut:take<h.frames};
 }
 // how long a file of another kind plays, before decoding it (the browser reads only its start); NaN when it can't tell
 function mediaDur(blob){
@@ -6351,14 +6492,264 @@ function mediaDur(blob){
     try{ a=document.createElement('audio'); a.preload='metadata'; u=URL.createObjectURL(blob); a.onloadedmetadata=()=>end(a.duration); a.onerror=()=>end(NaN); a.src=u; setTimeout(()=>end(NaN),4000); }catch(e){ end(NaN); }
   });
 }
+// v50: Apple Lossless (ALAC), in an .m4a / .mp4 or a .caf file. Safari decodes it, Chrome and Firefox don't; CRGT
+// now decodes it itself everywhere, bit for bit as Apple's open-source reference decoder (ALACDecoder, ag_dec, dp_dec,
+// matrix_dec; Apache 2.0): adaptive Golomb residuals, an adaptive linear predictor, stereo un-mixing. The file is read
+// in 4 MB pieces, a packet at a time, straight into the channels at its own rate, as a long WAV is.
+// Where its packets are: the MP4 'moov' box (stsd with the decoder's config, stsz, stsc, stco/co64), or the CAF
+// chunks (desc, kuki, pakt, data). null for anything else.
+async function alacInfo(blob){
+  const rd=async(a,n)=>new DataView(await readFile(blob.slice(a,Math.min(blob.size,a+n))));
+  const t4=(v,o)=>String.fromCharCode(v.getUint8(o),v.getUint8(o+1),v.getUint8(o+2),v.getUint8(o+3));
+  const N=blob.size; let v=await rd(0,12); if(v.byteLength<12) return null;
+  if(t4(v,0)==='caff'){
+    let p=8, desc=null, kuki=null, pakt=null, data=null;
+    for(let k=0;k<256 && p+12<=N;k++){
+      v=await rd(p,12); const id=t4(v,0), hi=v.getUint32(4), lo=v.getUint32(8), o=p+12, toEnd=hi===0xFFFFFFFF && lo===0xFFFFFFFF, sz=toEnd?N-o:hi*4294967296+lo;
+      if(id==='desc'){ const c=await rd(o,32); desc={sr:c.getFloat64(0),fmt:t4(c,8),ch:c.getUint32(24)}; }
+      else if(id==='kuki' && sz<4096) kuki=await rd(o,sz);
+      else if(id==='pakt' && sz<(64<<20)) pakt=await rd(o,sz);
+      else if(id==='data') data=o+4;
+      if(toEnd) break; p=o+sz;
+    }
+    if(!desc || desc.fmt!=='alac' || !kuki || !pakt || data===null) return null;
+    const cfg=alacCfg(kuki,0,kuki.byteLength); if(!cfg) return null;
+    const np=pakt.getUint32(0)*4294967296+pakt.getUint32(4), valid=pakt.getUint32(8)*4294967296+pakt.getUint32(12), prime=pakt.getUint32(16);
+    if(np>1e7) return null;
+    const sizes=new Uint32Array(np), offs=new Float64Array(np), L=pakt.byteLength; let q=24, a=data;
+    for(let i=0;i<np;i++){ let x=0, b; do{ if(q>=L) return null; b=pakt.getUint8(q++); x=x*128+(b&127); }while(b&128); sizes[i]=x; offs[i]=a; a+=x; }
+    return {cfg,offs,sizes,frames:valid||np*cfg.frameLength,skip:prime,sr:cfg.sampleRate||Math.round(desc.sr)};
+  }
+  const top=t4(v,4); if(!['ftyp','moov','mdat','free','skip','wide'].includes(top)) return null;
+  // the moov box, wherever it is in the file
+  let moov=null;
+  for(let p=0,k=0;p+8<=N && k<4096;k++){
+    v=await rd(p,16); let sz=v.getUint32(0); const id=t4(v,4); let h=8;
+    if(sz===1){ sz=v.getUint32(8)*4294967296+v.getUint32(12); h=16; } else if(sz===0) sz=N-p;
+    if(sz<h) return null;
+    if(id==='moov'){ if(sz>(256<<20)) return null; moov=await rd(p+h,sz-h); break; }
+    p+=sz;
+  }
+  if(!moov) return null;
+  const dv=moov, M=moov.byteLength;
+  const box=(s,e,want)=>{ for(let p=s;p+8<=e;){ let sz=dv.getUint32(p); const id=t4(dv,p+4); let h=8; if(sz===1){ sz=dv.getUint32(p+8)*4294967296+dv.getUint32(p+12); h=16; } else if(sz===0) sz=e-p; if(sz<h || p+sz>e) return null; if(id===want) return [p+h,p+sz]; p+=sz; } return null; };
+  for(let p=0;p+8<=M;){
+    const sz=dv.getUint32(p), id=t4(dv,p+4); if(sz<8 || p+sz>M) break;
+    if(id==='trak'){
+      const mdia=box(p+8,p+sz,'mdia'), minf=mdia&&box(mdia[0],mdia[1],'minf'), stbl=minf&&box(minf[0],minf[1],'stbl'), stsd=stbl&&box(stbl[0],stbl[1],'stsd');
+      if(stsd && stsd[1]-stsd[0]>=16+36 && t4(dv,stsd[0]+12)==='alac'){
+        const e0=stsd[0]+8, inner=box(e0+36,Math.min(stsd[1],e0+dv.getUint32(e0)),'alac'); if(!inner) return null;
+        const cfg=alacCfg(dv,inner[0]+4,inner[1]-inner[0]-4); if(!cfg) return null;
+        const stsz=box(stbl[0],stbl[1],'stsz'), stsc=box(stbl[0],stbl[1],'stsc'), stco=box(stbl[0],stbl[1],'stco'), co64=box(stbl[0],stbl[1],'co64');
+        if(!stsz || !stsc || !(stco||co64)) return null;
+        const fixed=dv.getUint32(stsz[0]+4), cnt=dv.getUint32(stsz[0]+8);
+        if(cnt>1e7 || (!fixed && stsz[0]+12+4*cnt>stsz[1])) return null;
+        const sizes=new Uint32Array(cnt); for(let i=0;i<cnt;i++) sizes[i]=fixed||dv.getUint32(stsz[0]+12+4*i);
+        const ct=stco||co64, nc=dv.getUint32(ct[0]+4); if(ct[0]+8+(stco?4:8)*nc>ct[1]) return null;
+        const chunk=new Float64Array(nc); for(let i=0;i<nc;i++) chunk[i]=stco?dv.getUint32(ct[0]+8+4*i):dv.getUint32(ct[0]+8+8*i)*4294967296+dv.getUint32(ct[0]+12+8*i);
+        const ns=dv.getUint32(stsc[0]+4), offs=new Float64Array(cnt); let si=0;
+        for(let e=0;e<ns;e++){
+          const first=dv.getUint32(stsc[0]+8+12*e)-1, per=dv.getUint32(stsc[0]+12+12*e), last=e+1<ns?dv.getUint32(stsc[0]+8+12*(e+1))-1:nc;
+          for(let c=first;c<last && si<cnt;c++){ let a=chunk[c]; for(let k=0;k<per && si<cnt;k++){ offs[si]=a; a+=sizes[si]; si++; } }
+        }
+        if(si<cnt) return null;
+        // the track's own length, when it says (the last packet is usually short)
+        const mdhd=box(mdia[0],mdia[1],'mdhd'); let frames=cnt*cfg.frameLength;
+        if(mdhd){ const ver=dv.getUint8(mdhd[0]), ts=ver===1?dv.getUint32(mdhd[0]+20):dv.getUint32(mdhd[0]+12), du=ver===1?dv.getUint32(mdhd[0]+24)*4294967296+dv.getUint32(mdhd[0]+28):dv.getUint32(mdhd[0]+16);
+          if(ts>0 && du>0){ const f=Math.round(du*cfg.sampleRate/ts); if(f>0 && f<=frames) frames=f; } }
+        return {cfg,offs,sizes,frames,skip:0,sr:cfg.sampleRate};
+      }
+    }
+    p+=sz;
+  }
+  return null;
+}
+// ALACSpecificConfig (24 bytes), maybe behind 'frma' and 'alac' atoms (a CAF cookie)
+function alacCfg(dv,o,len){
+  const t4=q=>String.fromCharCode(dv.getUint8(q),dv.getUint8(q+1),dv.getUint8(q+2),dv.getUint8(q+3));
+  if(len>=36 && t4(o+4)==='frma'){ o+=12; len-=12; }
+  if(len>=36 && t4(o+4)==='alac'){ o+=12; len-=12; }
+  if(len<24) return null;
+  const c={frameLength:dv.getUint32(o),bitDepth:dv.getUint8(o+5),pb:dv.getUint8(o+6),mb:dv.getUint8(o+7),kb:dv.getUint8(o+8),numChannels:dv.getUint8(o+9),sampleRate:dv.getUint32(o+20)};
+  if(!c.frameLength || c.frameLength>65536 || ![16,20,24,32].includes(c.bitDepth) || !c.numChannels || c.numChannels>8 || c.kb>31) return null;
+  return c;
+}
+// a decoder for one stream: decode(packet, out) puts a packet's frames (left and right; with 3 to 8 channels the
+// centre comes first, then left and right) into out[0..1] from 0, and returns how many
+function alacDecoder(cfg){
+  const lead=x=>Math.clz32(x>>>0), N=cfg.frameLength, nch=cfg.numChannels;
+  const cmap=nch>=3?[-1,0,1,-1,-1,-1,-1,-1]:[0,1,-1,-1,-1,-1,-1,-1];
+  const pred=new Int32Array(N), mixU=new Int32Array(N), mixV=new Int32Array(N), shiftB=new Uint16Array(N*2), cU=new Int16Array(32), cV=new Int16Array(32);
+  let u8=new Uint8Array(0), pos=0, end=0;
+  const r32=b=>((u8[b]<<24)|(u8[b+1]<<16)|(u8[b+2]<<8)|u8[b+3])>>>0;
+  const read=n=>{ if(n===0) return 0; const b=pos>>3, s=pos&7; let x;
+    if(n+s<=32) x=((r32(b)<<s)>>>0)>>>(32-n); else { const hi=(r32(b)<<s)>>>0, lo=u8[b+4]; x=((hi>>>(32-n))|(lo>>>(8-(n+s-32))))>>>0; }
+    pos+=n; return x>>>0; };
+  const QB=512, MMULSHIFT=2, MDENSHIFT=6, MOFF=16, BITOFF=24, MAXPRE=9;
+  const getStream=(bitoff,numbits)=>{ const b=bitoff>>3, s=bitoff&7, l1=r32(b); let res;
+    if(numbits+s>32){ res=((l1<<s)>>>0)>>>(32-numbits); res=(res|(u8[b+4]>>>(8-(numbits+s-32))))>>>0; }
+    else res=l1>>>(32-numbits-s);
+    if(numbits!==32) res=(res & ~(0xffffffff<<numbits))>>>0;
+    return res>>>0; };
+  const dynGet32=(m,k,maxbits)=>{
+    let t=pos, sl=(r32(t>>3)<<(t&7))>>>0, res=lead(~sl>>>0);
+    if(res>=MAXPRE){ res=getStream(t+MAXPRE,maxbits); t+=MAXPRE+maxbits; }
+    else { t+=res+1; if(k!==1){ sl=(sl<<(res+1))>>>0; const x=sl>>>(32-k); t+=k-1; res=res*m; if(x>=2){ res+=x-1; t+=1; } } }
+    pos=t; return res>>>0; };
+  const dynGet=(m,k)=>{
+    let t=pos, sl=(r32(t>>3)<<(t&7))>>>0, pre=lead(~sl>>>0), res;
+    if(pre>=MAXPRE){ pre=MAXPRE; t+=pre; sl=(sl<<pre)>>>0; res=sl>>>16; t+=16; }
+    else { t+=pre+1; sl=(sl<<(pre+1))>>>0; const x=k?sl>>>(32-k):0; t+=k; res=pre*m+x-1; if(x<2){ res-=x-1; t-=1; } }
+    pos=t; return res>>>0; };
+  const dynDecomp=(pc,num,maxSize,pb,mb0,kb,wb)=>{
+    let mb=mb0, zmode=0, c=0, o=0;
+    while(c<num){
+      if(pos>=end) throw new Error('alac: ran out');
+      let m=mb>>>9, k=31-lead(m+3); if(k>kb) k=kb; m=(1<<k)-1;
+      const n=dynGet32(m,k,maxSize), nd=n+zmode;
+      pc[o++]=(nd&1)?-((nd+1)>>>1):((nd+1)>>>1); c++;
+      mb=(pb*(n+zmode)+mb-((pb*mb)>>>9))>>>0;
+      if(n>0xffff) mb=0xffff;
+      zmode=0;
+      if(((mb<<MMULSHIFT)>>>0)<QB && c<num){
+        zmode=1;
+        const kk=lead(mb)-BITOFF+((mb+MOFF)>>>MDENSHIFT), mz=((1<<kk)-1)&wb, r=dynGet(mz,kk);
+        if(c+r>num) throw new Error('alac: bad run');
+        for(let j=0;j<r;j++){ pc[o++]=0; c++; }
+        if(r>=65535) zmode=0;
+        mb=0;
+      }
+    }
+  };
+  const sgn=i=>i>0?1:i<0?-1:0;
+  const unpc=(pc,out,num,co,na,chanbits,den)=>{
+    const cs=32-chanbits, half=den?1<<(den-1):0;
+    out[0]=pc[0];
+    if(na===0){ if(out!==pc) for(let j=1;j<num;j++) out[j]=pc[j]; return; }
+    if(na===31){ let prev=out[0]; for(let j=1;j<num;j++){ const d=pc[j]+prev; prev=(d<<cs)>>cs; out[j]=prev; } return; }
+    for(let j=1;j<=na && j<num;j++){ const d=pc[j]+out[j-1]; out[j]=(d<<cs)>>cs; }
+    const lim=na+1;
+    for(let j=lim;j<num;j++){
+      let sum=0; const top=out[j-lim], pj=j-1;
+      for(let k=0;k<na;k++) sum+=co[k]*(out[pj-k]-top);
+      let del=pc[j], d0=del; const sg=sgn(del);
+      del+=top+((sum+half)>>den);
+      out[j]=(del<<cs)>>cs;
+      if(sg>0){ for(let k=na-1;k>=0;k--){ const dd=top-out[pj-k], s=sgn(dd); co[k]-=s; d0-=(na-k)*((s*dd)>>den); if(d0<=0) break; } }
+      else if(sg<0){ for(let k=na-1;k>=0;k--){ const dd=top-out[pj-k], s=sgn(dd); co[k]+=s; d0-=(na-k)*((-s*dd)>>den); if(d0>=0) break; } }
+    }
+  };
+  return function decode(packet,out){
+    const len=packet.length; if(u8.length<len+8) u8=new Uint8Array(len+1024); u8.set(packet); u8.fill(0,len,len+8); pos=0; end=len*8;
+    const bd=cfg.bitDepth, sc=1/Math.pow(2,bd-1), wb=(1<<cfg.kb)-1; let chi=0, ns=N;
+    while(pos<end){
+      const tag=read(3);
+      if(tag===0||tag===1||tag===3){
+        const pair=tag===1; read(4); if(read(12)!==0) throw new Error('alac: header');
+        const hb=read(4), partial=hb>>3, bs=(hb>>1)&3, esc=hb&1; if(bs===3) throw new Error('alac: shift');
+        let chanBits=bd-bs*8+(pair?1:0);
+        if(partial){ ns=(read(16)*65536+read(16))>>>0; if(ns>N || ns<1) throw new Error('alac: frame'); }
+        let mixBits=0, mixRes=0, shiftAt=0;
+        if(!esc){
+          mixBits=read(8); mixRes=(read(8)<<24)>>24;
+          let h=read(8); const modeU=h>>4, denU=h&15; h=read(8); const pbU=h>>5, numU=h&31;
+          for(let i=0;i<numU;i++) cU[i]=(read(16)<<16)>>16;
+          let modeV=0, denV=0, pbV=0, numV=0;
+          if(pair){ h=read(8); modeV=h>>4; denV=h&15; h=read(8); pbV=h>>5; numV=h&31; for(let i=0;i<numV;i++) cV[i]=(read(16)<<16)>>16; }
+          if(bs){ shiftAt=pos; pos+=bs*8*ns*(pair?2:1); }
+          dynDecomp(pred,ns,chanBits,(cfg.pb*pbU)>>2,cfg.mb,cfg.kb,wb);
+          if(modeU===0) unpc(pred,mixU,ns,cU,numU,chanBits,denU); else { unpc(pred,pred,ns,null,31,chanBits,0); unpc(pred,mixU,ns,cU,numU,chanBits,denU); }
+          if(pair){
+            dynDecomp(pred,ns,chanBits,(cfg.pb*pbV)>>2,cfg.mb,cfg.kb,wb);
+            if(modeV===0) unpc(pred,mixV,ns,cV,numV,chanBits,denV); else { unpc(pred,pred,ns,null,31,chanBits,0); unpc(pred,mixV,ns,cV,numV,chanBits,denV); }
+          }
+        } else {
+          chanBits=bd; const sh=32-chanBits;
+          for(let i=0;i<ns;i++){
+            if(chanBits<=16){ mixU[i]=(read(chanBits)<<sh)>>sh; if(pair) mixV[i]=(read(chanBits)<<sh)>>sh; }
+            else { const x=chanBits-16; mixU[i]=((read(16)<<16)>>sh)|read(x); if(pair) mixV[i]=((read(16)<<16)>>sh)|read(x); }
+          }
+        }
+        if(bs && !esc){ const save=pos; pos=shiftAt; const s=bs*8; for(let i=0;i<ns*(pair?2:1);i++) shiftB[i]=read(s); pos=save; }
+        const shift=esc?0:bs*8, cl=cmap[chi], cr=pair?cmap[chi+1]:-1, L=cl>=0?out[cl]:null, R=cr>=0?out[cr]:null;
+        if(pair){
+          if(L||R) for(let i=0;i<ns;i++){
+            let l=mixU[i], r=mixV[i];
+            if(mixRes!==0){ l=mixU[i]+mixV[i]-((mixRes*mixV[i])>>mixBits); r=l-mixV[i]; }
+            if(shift){ l=(l<<shift)|shiftB[2*i]; r=(r<<shift)|shiftB[2*i+1]; }
+            if(L) L[i]=l*sc; if(R) R[i]=r*sc;
+          }
+          chi+=2;
+        } else {
+          if(L) for(let i=0;i<ns;i++){ let x=mixU[i]; if(shift) x=(x<<shift)|shiftB[i]; L[i]=x*sc; }
+          chi+=1;
+        }
+      }
+      else if(tag===4){ read(4); const al=read(1); let cnt=read(8); if(cnt===255) cnt+=read(8); if(al) pos=(pos+7)&~7; pos+=cnt*8; }
+      else if(tag===6){ let cnt=read(4); if(cnt===15) cnt+=read(8)-1; pos+=cnt*8; }
+      else if(tag===7) break;
+      else throw new Error('alac: element '+tag);
+    }
+    if(!chi) throw new Error('alac: empty');
+    if(nch===1 && out[1]) out[1].set(out[0].subarray(0,ns));
+    return ns;
+  };
+}
+async function alacSample(blob,info,name,say){
+  const {ch,cut}=await alacChans(blob,info,name,say);
+  if(say){ say(`Finding zero crossings in ${fmtMin(ch[0].length/info.sr)} of sound…`); await tick(); }
+  const S=await analyseAsync(name,info.sr,ch); if(cut) S.cut={frames:info.frames,sr:info.sr};
+  return S;
+}
+async function alacChans(blob,info,name,say){
+  const cfg=info.cfg, C=Math.min(2,cfg.numChannels), NF=cfg.frameLength, take=Math.min(info.frames,Math.floor(MAX_SAMPLES/C));
+  const chans=Array.from({length:C},()=>new Float32Array(take)), tmp=Array.from({length:C},()=>new Float32Array(NF)), dec=alacDecoder(cfg);
+  let f=-info.skip, buf=null, b0=0, b1=0, shown=-1, t0=performance.now();
+  for(let i=0;i<info.offs.length && f<take;i++){
+    const a=info.offs[i], n=info.sizes[i];
+    if(a+n>blob.size) break;
+    if(!buf || a<b0 || a+n>b1){ b0=a; b1=Math.min(blob.size,a+Math.max(n,4<<20)); buf=new Uint8Array(await readFile(blob.slice(b0,b1))); }
+    const ns=dec(buf.subarray(a-b0,a-b0+n),tmp), s0=Math.max(0,-f), s1=Math.min(ns,take-f);
+    if(s1>s0) for(let c=0;c<C;c++) chans[c].set(tmp[c].subarray(s0,s1),f+s0);
+    f+=ns;
+    if(performance.now()-t0>8){ busyUntil=performance.now()+3000; const pc=Math.floor(Math.max(0,f)/take*10); if(say && pc!==shown){ shown=pc; say(`Decoding ${name}: ${pc*10}%`); } await yieldNow(); t0=performance.now(); }
+  }
+  const got=Math.max(0,Math.min(f,take)); if(got<1) throw new Error('alac: nothing');
+  return {ch:got<take?chans.map(x=>x.slice(0,got)):chans,cut:take<info.frames && got===take};
+}
+// what kind of file it is, from its first bytes
+async function sniff(blob){
+  const u=new Uint8Array(await readFile(blob.slice(0,16))), t=(o,s)=>String.fromCharCode(...u.subarray(o,o+s.length))===s;
+  if(u.length<12) return '';
+  if((t(0,'RIFF')||t(0,'RF64')||t(0,'BW64')) && t(8,'WAVE')) return 'wav';
+  if(t(0,'FORM') && (t(8,'AIFF')||t(8,'AIFC'))) return 'aiff';
+  if(t(0,'caff')) return 'caf';
+  if(['ftyp','moov','mdat','free','skip','wide'].some(s=>t(4,s))) return 'mp4';
+  if(t(0,'fLaC')) return 'flac';
+  if(t(0,'OggS')) return 'ogg';
+  if(u[0]===0x1A && u[1]===0x45 && u[2]===0xDF && u[3]===0xA3) return 'webm';
+  if(t(0,'#!AMR')) return 'amr';
+  if(t(0,'ID3') || (u[0]===0xFF && (u[1]&0xE6)===0xE2)) return 'mp3';
+  if(u[0]===0xFF && (u[1]&0xF6)===0xF0) return 'aac';
+  return '';
+}
+const FMT_NAME={wav:'WAV',aiff:'AIFF',caf:'CAF',mp4:'MP4 / M4A / MOV',flac:'FLAC',ogg:'Ogg',webm:'WebM',amr:'AMR',mp3:'MP3',aac:'AAC'};
+const READS='WAV, AIFF, CAF, FLAC, MP3, M4A (AAC or Apple Lossless), MP4 and MOV (their sound), Ogg, Opus and WebM';
+const failNote=(name,kind)=>kind && FMT_NAME[kind]
+  ? `Could not read ${name}: this browser can't decode the sound in this ${FMT_NAME[kind]} file${kind==='mp4'?' (or it has no sound track)':''}. Save it as WAV, AIFF or FLAC and load that.`
+  : `Could not read ${name}: it isn't a sound file CRGT knows. CRGT reads ${READS}.`;
 // a sample from a file, a Blob or bytes, and its id (bytes and small files: their hash, as before)
 // bytes kept by earlier versions (a sample stored as bytes) are read in pieces the same way, a copy of a piece at a time
 const abBlob=ab=>({size:ab.byteLength,arrayBuffer:()=>Promise.resolve(ab),slice:(a,b)=>{ const q=ab.slice(a,b); return {size:q.byteLength,arrayBuffer:()=>Promise.resolve(q)}; }});
 async function sampleFrom(src,name,say){
   const blob=src instanceof Blob?src:(src && src.byteLength>LONG_BYTES?abBlob(src):null);
+  const kind=await sniff(blob||abBlob(src)).catch(()=>''), own=kind==='wav'||kind==='aiff'||kind==='caf', apple=kind==='mp4'||kind==='caf';
   if(blob && blob.size>LONG_BYTES){
-    const h=await pcmHead(blob).catch(()=>null);
+    const h=own?await pcmHead(blob).catch(()=>null):null;
     if(h){ const id=await pieceId(blob); let S=sampleCache.get(id); if(!S){ S=await pcmSample(blob,h,name,say); sampleCache.set(id,S); } return {S,id}; }
+    // v50: Apple Lossless, by CRGT's own decoder, a packet at a time
+    const al=apple?await alacInfo(blob).catch(()=>null):null;
+    if(al){ const id=await pieceId(blob); let S=sampleCache.get(id); if(!S){ try{ S=await alacSample(blob,al,name,say); }catch(e){ S=null; } } if(S){ sampleCache.set(id,S); return {S,id}; } }
   }
   // a compressed file can be small and play for hours: its length is asked first. Its decoder holds the whole sound,
   // and for a moment twice, so it may hold less than a WAV or AIFF file (MAX_DEC)
@@ -6369,12 +6760,28 @@ async function sampleFrom(src,name,say){
   let ab=blob?await readFile(blob):src; const id=await hashBytes(ab);
   let S=sampleCache.get(id);
   if(!S){
-    if(say) say('Decoding '+name+'…');
-    let buf=await decodeBytes(ab); ab=null;
-    const dur=buf.length/buf.sampleRate;
-    if(say){ say(dur>120?`Finding zero crossings in ${fmtMin(dur)} of sound…`:'Finding zero crossings…'); await tick(); }
-    const sr=buf.sampleRate, ch=chansOf(buf); buf=null;
-    S=await analyseAsync(name,sr,ch); sampleCache.set(id,S);
+    // v50: AIFF and CAF by CRGT's own reader at any size (Chrome and Firefox decode neither), and Apple Lossless by its
+    // own decoder (only Safari decodes it): the same sound on every device, at the file's own rate
+    const B=abBlob(ab);
+    if(kind==='aiff' || kind==='caf'){ const h=await pcmHead(B).catch(()=>null); if(h && h.frames>0) S=await pcmSample(B,h,name,say); }
+    if(!S && apple){ const al=await alacInfo(B).catch(()=>null); if(al){ try{ S=await alacSample(B,al,name,say); }catch(e){ S=null; } } }
+    if(!S){
+      if(say) say('Decoding '+name+'…');
+      // a WAV the browser can't decode (64-bit float, A-law…) is read by CRGT's own reader instead; decodeAudioData
+      // takes the bytes it is given, so they are copied first
+      const keep=own?ab.slice(0):null; let buf=null;
+      try{ buf=await decodeBytes(ab); }
+      catch(e){ const h=keep?await pcmHead(abBlob(keep)).catch(()=>null):null; if(!h || !(h.frames>0)){ const er=new Error('decode'); er.kind=kind; throw er; } ab=null; S=await pcmSample(abBlob(keep),h,name,say); }
+      ab=null;
+      if(buf){
+        const dur=buf.length/buf.sampleRate;
+        if(!(buf.length>0)){ const er=new Error('decode'); er.kind=kind; throw er; }
+        if(say){ say(dur>120?`Finding zero crossings in ${fmtMin(dur)} of sound…`:'Finding zero crossings…'); await tick(); }
+        const sr=buf.sampleRate, ch=chansOf(buf); buf=null;
+        S=await analyseAsync(name,sr,ch);
+      }
+    }
+    sampleCache.set(id,S);
   }
   return {S,id};
 }
@@ -6387,14 +6794,14 @@ async function loadFile(f){
   try{
     // v48: the file itself is kept for sessions (not its bytes); a long one is read in pieces (sampleFrom). The
     // engine is made ready first, so a long sample's sound can go straight to it and the page keep 16 bits.
-    if(f.size>LONG_BYTES){ try{ await setupNode(); }catch(e){} }
+    try{ await setupNode(); }catch(e){}   // v50: always (a small Apple Lossless file can hold a long sound)
     const {S,id}=await sampleFrom(f,f.name,t=>msg(t));
     const rec={name:f.name,type:f.type||'',blob:f};
     bytesById.set(id,rec);
     undoPoint(''); setSample(J,S,id,f.name,false);
     storeSample(id,rec);
     msg('Loaded '+f.name+' into player '+(pnum(J))+'.'+cutNote(S),S.cut?9000:3000);
-  }catch(e){ msg(e&&e.long?longNote(f.name,e):'Could not read '+f.name+'. Try WAV, AIFF, CAF, MP3 or M4A.',e&&e.long?9000:4000); }
+  }catch(e){ msg(e&&e.long?longNote(f.name,e):failNote(f.name,e&&e.kind),e&&e.long?9000:6000); }
 }
 
 // ---------- drawing ----------
@@ -7603,6 +8010,12 @@ function renderSpUI(){
 function detectSlices(J){
   const S=J.sample, Q=J.P; if(!S || Q.spBy==='manual') return;
   clearTimeout(J.detT);
+  // v50: a long file's features are found in slices first, the page answering meanwhile; the slices follow
+  if(!S.sf && Q.spBy!=='region' && isLong(S)){
+    if(!S._sfP){ msg(`Finding slices in ${fmtMin(S.len/S.sr)} of sound…`); S._sfP=sliceFeaturesCoop(S.chans,S.sr,S.cs).then(f=>{ S.sf=f; S._sfP=null; return f; },e=>{ S._sfP=null; throw e; }); }
+    S._sfP.then(()=>{ if(J.sample===S) detectSoon(J); }).catch(()=>{});
+    return;
+  }
   const [lo,hi]=SpVoice.region(Q,S.len), t=performance.now();
   const r=sliceMarkers(S,{lo,hi,by:Q.spBy,sens:Q.spSens,div:Q.spDiv,regN:Q.spRegN,bpm:Q.spBpm,sig:sigBeats()});
   if(r.bpm) J.spBpmEst=r.bpm;
@@ -7748,16 +8161,26 @@ function halfband(x,g){
 function ensureMips(J){
   const S=J.sample; if(!S || !J.P.grAA || !nodeReady) return;
   const sid=engSend(S); if(engMips.has(sid)) return;
+  if(isLong(S) && !S.mips){   // v50: a long sample's copies are made in slices, the page answering in between
+    if(S._mipP) return;
+    S._mipP=(async()=>{ const m=[]; for(const x of S.chans){ const a=await halfbandCoop(x,S.cs||1), b=await halfbandCoop(a); m.push([a,b,await halfbandCoop(b)]); } return m; })();
+    S._mipP.then(mips=>{ S._mipP=null; if(!engSids.has(sid) || engMips.has(sid)) return;
+      if(engine){ S.mips=mips; post({type:'smips',sid,mips}); } else post({type:'smips',sid,mips},mips.flatMap(c=>c.map(a=>a.buffer))); engMips.add(sid); }).catch(()=>{ S._mipP=null; });
+    return;
+  }
   const mips=S.mips||S.chans.map(x=>{ const a=halfband(x,S.cs||1), b=halfband(a); return [a,b,halfband(b)]; });
   if(engine){ S.mips=mips; post({type:'smips',sid,mips}); }
   else post({type:'smips',sid,mips},mips.flatMap(c=>c.map(a=>a.buffer)));
   engMips.add(sid);
 }
 // MAIN to the engines (LFO CLOCK MAIN): its length and how long ago its grid started
-let mainKey='';
+let mainKey='', mainSent=0, mainSet=0;
 function syncMainToEngine(){
-  const ck=M.click&&M.sync&&M.on&&M.len>0;
-  const k=[nodeReady,M.len,M.origin,M.on,M.bpm,M.sig,ck].join('|'); if(k===mainKey) return; mainKey=k;
+  const ck=M.click&&M.sync&&M.on&&M.len>0, now=performance.now();
+  const k=[nodeReady,M.len,M.origin,M.on,M.bpm,M.sig,ck].join('|');
+  // v50: once a second, where MAIN is now (the engine's count of it drifts from the page's, and stops with the audio)
+  if(k===mainKey){ if(nodeReady && ctx && ctx.state==='running' && M.on && M.len>0 && now-mainSent>(now-mainSet<3000?250:1000)){ mainSent=now; post({type:'mclk',age:now-M.origin,tol:3000*(ctx.baseLatency||0)}); } return; }
+  mainKey=k; mainSent=now; mainSet=now;
   if(nodeReady) post({type:'main',len:M.len,age:performance.now()-M.origin,on:M.len>0,beat:M.sync?beatMs():0,bpb:sigBeats(),bar:barMs(),q:60000/M.bpm,click:ck});
 }
 // the waveform in GRANULAR: the spray area around the scan pointer, and the grains
@@ -9193,8 +9616,13 @@ function gAdvance(J,L,tEnd){
   while(t>=L.len){ gFireRange(J,L,L.prev,L.len); L.start+=L.len; t-=L.len; L.prev=-1; L.cycle++; L.ev=L.ev.filter(e=>!e.dead); }
   gFireRange(J,L,L.prev,t); L.prev=t;
 }
+let gAudOff=false;
 function gTick(){
-  const now=performance.now(), gap=gLastTick?now-gLastTick:0; gLastTick=now;
+  const now=performance.now();
+  // v50: while the sound is stopped (an interruption, a device change) the loops send nothing: every note they played
+  // would wait for the engine and sound all at once when it comes back. They pick up on the grid when it does.
+  if(ctx && ctx.state!=='running' && nodeReady){ if(!gAudOff){ gAudOff=true; for(const J of inst) if(J.G.play) gSilence(J); } gLastTick=now; return; }
+  const gap=gAudOff?1e9:gLastTick?now-gLastTick:0; gLastTick=now; gAudOff=false;
   if(gap>300){
     for(const J of inst){ const G=J.G; if(!G.play) continue; gSilence(J);
       if(G.nq && now>=G.nq.at) gSwitch(J,now,G.nq.id,false);   // a launch that came due meanwhile happens now
@@ -9776,10 +10204,81 @@ try{ const s=JSON.parse(localStorage.getItem('wavesetPlayer.ed')||'{}'); if(GRID
 const edSave=()=>{ try{ localStorage.setItem('wavesetPlayer.ed',JSON.stringify({grid:ED.grid,snap:ED.snap,by:ED.by,lh:ED.lh,scl:ED.scl,sk:ED.sk,fold:ED.fold,prev:ED.prev,vlane:ED.vlane,tab:ED.tab,arp:ED.arp,chord:ED.chord,strum:ED.strum,eu:ED.eu,max:ED.max,big:ED.big})); }catch(e){} };
 const edClamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 function edLayer(){ const L=gLayer(I); return L&&L.src?L:null; }
-// the selection: one gesture, or several notes (hold then drag on empty space, ⇧-click, ⌘A). ED.sel leads.
+// the selection: one gesture, or several notes or automation points (hold then drag on empty space, ⇧-click, ⌘A). ED.sel leads.
 const edIsSel=o=>!!o && (o===ED.sel || ED.more.has(o));
 function edSetSel(list){ ED.sel=list[0]||null; ED.more=new Set(list.slice(1)); }
 function edSelNotes(m){ return m.notes.filter(n=>edIsSel(n.o)); }
+// v50: several automation points at once, after Live's automation editing. In POSITION and CONTROL: drag a box on
+// empty space (a finger: hold, then drag) to select the points in it, ⇧/⌘-click a point to add or drop it, ⌘A takes
+// the whole lane you work in. Drag one of them and they all move together, in time and value, keeping their shape;
+// ⌫ or DELETE removes them all. A drag on the waveform whose points are all selected moves (or goes) whole; one with
+// only some selected keeps its others, and its selected points stay inside it in time.
+const edPtSel=(pg,p)=>edIsSel(p.o)||edIsSel(pg.o);
+function edSelAuto(m){
+  const pos=[], taps=[], ctl=[];
+  for(const pg of m.pos){ const all=edIsSel(pg.o), pts=pg.pts.filter(p=>all||edIsSel(p.o)); if(pts.length) pos.push({pg,pts,whole:all||pts.length===pg.pts.length}); }
+  for(const t of m.taps) if(edIsSel(t.o)) taps.push(t);
+  for(const p of (m.params.get(ED.key)||[])) if(edIsSel(p.o)) ctl.push(p);
+  const n=pos.reduce((a,x)=>a+x.pts.length,0)+taps.length+ctl.length;
+  return {pos,taps,ctl,n,lane:ctl.length?'ctl':(pos.length||taps.length)?'pos':null};
+}
+// what can be selected in a lane (the drags, their points and the fingers in POSITION; the points of the control shown)
+function edLaneObjs(m,lane){ const s=new Set();
+  if(lane==='pos'){ for(const pg of m.pos){ s.add(pg.o); for(const p of pg.pts) s.add(p.o); } for(const t of m.taps) s.add(t.o); }
+  else if(lane==='ctl') for(const p of (m.params.get(ED.key)||[])) s.add(p.o);
+  return s; }
+// ⇧/⌘-click on a point: in the selection or out of it (a whole drag selected becomes its points, less this one)
+function edToggleAuto(m,hit,lane){
+  const own=edLaneObjs(m,lane), cur=[ED.sel,...ED.more].filter(o=>o && own.has(o));
+  if(hit.pg && hit.p && hit.pg.o!==hit.p.o && edIsSel(hit.pg.o)){ cur.splice(cur.indexOf(hit.pg.o),1); for(const p of hit.pg.pts) if(p!==hit.p && !cur.includes(p.o)) cur.push(p.o); }
+  else { const o=hit.p?hit.p.o:hit.o, i=cur.indexOf(o); if(i>=0) cur.splice(i,1); else cur.push(o); }
+  edSetSel(cur); const n=edSelAuto(m).n; msg(n?n+(n>1?' points selected: drag one to move them all, ⌫ to delete.':' point selected.'):'Nothing selected.',1600);
+}
+// the hit point is part of a selection of more than one point
+function edAutoMulti(m,hit){
+  const on=hit.type==='cp'?edIsSel(hit.p.o):hit.type==='tgrp'?edIsSel(hit.o):hit.p?edPtSel(hit.pg,hit.p):edIsSel(hit.o);
+  return on && edSelAuto(m).n>1; }
+// the selected points of the copy under edit, ready to move: whole gestures (W), points inside a drag (P1), control
+// points (C1), and how far they can go before one of them reaches an edge (tl in time, vl in value)
+function edAutoItems(m,A){
+  const mp=ED.map, S=m.S, W=[], P1=[], C1=[]; let tmin=Infinity, tmax=-Infinity, vmin=Infinity, vmax=-Infinity;
+  const tv=t=>{ tmin=Math.min(tmin,t); tmax=Math.max(tmax,t); }, vv=v=>{ vmin=Math.min(vmin,v); vmax=Math.max(vmax,v); };
+  for(const x of A.pos){ const grp=edGroup(mp.get(x.pg.o)); if(!grp) continue; edLock(grp,x.pg.t0);
+    if(x.whole){ const w={grp,orig:grp.members.map(e=>e.t),v0:grp.members.map(e=>e.k==='p'?e.v:null),f:'v'}; W.push(w); w.orig.forEach(tv); w.v0.forEach(v=>{ if(v!==null) vv(v); }); }
+    else for(const p of x.pts){ const ev=mp.get(p.o); if(!ev) continue; P1.push({ev,t0:ev.t,v0:ev.v,lo:grp.start.t,hi:grp.end?grp.end.t:S-0.5}); vv(ev.v); } }
+  for(const t of A.taps){ const grp=edGroup(mp.get(t.o)); if(!grp) continue; edLock(grp,t.t0);
+    const w={grp,orig:grp.members.map(e=>e.t),v0:grp.members.map(e=>typeof e.pos==='number'?e.pos:null),f:'pos'}; W.push(w); w.orig.forEach(tv); w.v0.forEach(v=>{ if(v!==null) vv(v); }); }
+  for(const p of A.ctl){ const ev=mp.get(p.o); if(!ev) continue; const u=uOfK(ED.key,ev.v); C1.push({ev,t0:ev.t,u0:u}); tv(ev.t); vv(u); }
+  return {W,P1,C1,S,tl:[-tmin,S-0.5-tmax],vl:[-vmin,1-vmax]};
+}
+function edAutoApply(it,dt,dv){
+  const S=it.S; dt=edClamp(dt,it.tl[0],it.tl[1]); dv=edClamp(dv,it.vl[0],it.vl[1]);
+  for(const w of it.W) w.grp.members.forEach((e,i)=>{ e.t=edClamp(w.orig[i]+dt,0,S-0.5); const v=w.v0[i]; if(v!==null){ if(w.f==='v') e.v=edClamp(v+dv,0,1); else e.pos=edClamp(v+dv,0,1); } });
+  for(const p of it.P1){ p.ev.t=edClamp(p.t0+dt,p.lo,p.hi); p.ev.v=edClamp(p.v0+dv,0,1); }
+  for(const c of it.C1){ c.ev.t=edClamp(c.t0+dt,0,S-0.5); c.ev.v=vOfK(ED.key,c.u0+dv,c.ev.v); }
+}
+// where the point you hold is (time; value in its lane: position, or the control's 0..1)
+function edAutoLead(hit){
+  if(hit.type==='cp') return {t:hit.p.t,v:uOfK(ED.key,hit.p.v)};
+  if(hit.type==='tgrp') return {t:hit.tg.t0,v:hit.tg.pts[0].v};
+  if(hit.p) return {t:hit.p.t,v:hit.p.v};
+  return {t:hit.pg.t0,v:hit.pg.pts[0].v}; }
+function edStartAuto(id,g,m,hit,px,py){
+  const L=edLayer(), A=edSelAuto(m), selRaw=ED.sel, moreRaw=new Set(ED.more);
+  edBegin(); const it=edAutoItems(m,A), lead=edAutoLead(hit);
+  ED.drag={kind:'edit',id,x0:px,y0:py,hit:Object.assign({},hit,{type:'auto',from:hit.type}),moved:false,g,m,S:m.S,src:L.src,selRaw,moreRaw,lane:A.lane,
+    tp0:edXTu(g,px,m.S),vp0:edVYu(g,py),up0:edUY(g,py),it,lead,n:A.n,others:[]};
+  ED.last={x:px,y:py}; ED.ver++; renderEd();
+}
+function edDeleteAuto(m,A){
+  edBegin(); const mp=ED.map; let k=0;
+  for(const x of A.pos){ const grp=edGroup(mp.get(x.pg.o)); if(!grp) continue;
+    if(x.whole){ for(const e of grp.members) e.gone=true; } else for(const p of x.pts){ const e=mp.get(p.o); if(e) e.gone=true; }
+    k+=x.pts.length; }
+  for(const t of A.taps){ const grp=edGroup(mp.get(t.o)); if(grp){ for(const e of grp.members) e.gone=true; k++; } }
+  for(const p of A.ctl){ const e=mp.get(p.o); if(e){ e.gone=true; k++; } }
+  edSetSel([]); edCommit(k+(k>1?' points removed.':' point removed.')); renderEd();
+}
 // the shortest note: one grid step (10 ms with GRID OFF); new notes take the length and velocity you used last
 const edMinLen=src=>ED.grid==='off'?10:Math.max(10,qStepMs(ED.grid,src.S)||10);
 function edNewLen(src,max){ const d=ED.lastLen>0?ED.lastLen:(ED.grid==='off'?150:qStepMs(ED.grid,src.S)||150); return Math.min(max,Math.max(edMinLen(src),d)); }
@@ -9938,7 +10437,10 @@ function edTargets(){
   let T;
   if(ED.snap==='loop') T=[P.ls,P.le];
   else if(ED.snap!=='onsets') return null;
-  else { const key=ED.by; if(!S.edOns || S.edOnsKey!==key){ S.edOns=sliceMarkers(S,{lo:0,hi:S.len,by:ED.by,sens:0.6}).marks.map(s=>s/S.len); S.edOnsKey=key; } T=S.edOns; }
+  else { const key=ED.by; if(!S.edOns || S.edOnsKey!==key){
+      // v50: a long file's features are found in slices first (snapping waits for them)
+      if(!S.sf && key!=='region' && isLong(S)){ if(!S._sfP) S._sfP=sliceFeaturesCoop(S.chans,S.sr,S.cs).then(f=>{ S.sf=f; S._sfP=null; return f; },e=>{ S._sfP=null; throw e; }); return null; }
+      S.edOns=sliceMarkers(S,{lo:0,hi:S.len,by:ED.by,sens:0.6}).marks.map(s=>s/S.len); S.edOnsKey=key; } T=S.edOns; }
   const [a,b]=gFr(I); if(a===0 && b===1) return T;
   return T.map(f=>(f-a)/(b-a)).filter(r=>r>=-1e-9 && r<=1+1e-9);   // in the lane's terms, inside the loop
 }
@@ -10042,9 +10544,6 @@ function drawEd(){
     if(n.lk && rh>=6){ x.fillStyle=C.panel; x.fillRect(x0+2,y+rh/2-1,3,2); }
     const lx=Math.max(x0,g.x0); if(rh>=14 && x1-lx>34){ x.fillStyle=n.mu?C.muted:on?C.panel:hexA(C.panel,0.85); x.fillText((R.sl?'S'+(n.row-R.root+1):nnote(n.row))+(n.ch<1&&x1-lx>70?' '+Math.round(n.ch*100)+'%':''),lx+8,y+rh/2); }
   }
-  const DB=ED.drag; if(DB && DB.kind==='box'){ const a=Math.min(DB.x0,DB.bx1), b=Math.min(DB.y0,DB.by1), w=Math.abs(DB.bx1-DB.x0), hh=Math.abs(DB.by1-DB.y0);
-    x.setLineDash([4,3]); x.strokeStyle=C.accent; x.lineWidth=1; x.fillStyle=hexA(C.accent,0.1); x.fillRect(a,b,w,hh); x.strokeRect(a+0.5,b+0.5,w,hh); x.setLineDash([]);
-    if(w<3 && hh<3){ x.beginPath(); x.arc(DB.x0,DB.y0,12,0,2*Math.PI); x.stroke(); } }   // hold registered: drag to select
   x.restore();
   // velocity stems (of every note, also when its row is scrolled away)
   clip(g.x0,g.yV,g.w,EL.VEL);
@@ -10061,11 +10560,11 @@ function drawEd(){
     const T=edTargets(); if(T){ x.fillStyle=ED.snap==='loop'?hexA(C.loop,0.7):hexA(C.accent,0.35); for(const f of T){ if(f<pa||f>pb) continue; x.fillRect(g.x0,Math.round(edYV(g,f)),g.w,1); } }
   }
   clip(g.x0,g.yP,g.w,EL.POS);
-  for(const t of m.taps){ const on=t.o===sel; x.strokeStyle=on?C.accent:C.grain; x.lineWidth=3; x.beginPath(); t.pts.forEach((p,i)=>{ const px=TX(p.t), py=edYV(g,p.v); if(i) x.lineTo(px,py); else x.moveTo(px,py); }); const l=t.pts[t.pts.length-1]; x.lineTo(TX(t.t1),edYV(g,l.v)); x.stroke(); }
+  for(const t of m.taps){ const on=edIsSel(t.o); x.strokeStyle=on?C.accent:C.grain; x.lineWidth=3; x.beginPath(); t.pts.forEach((p,i)=>{ const px=TX(p.t), py=edYV(g,p.v); if(i) x.lineTo(px,py); else x.moveTo(px,py); }); const l=t.pts[t.pts.length-1]; x.lineTo(TX(t.t1),edYV(g,l.v)); x.stroke(); }
   for(const pg of m.pos){
-    const on=pg.o===sel; x.strokeStyle=on?C.accent:C.pos; x.lineWidth=1.6; x.beginPath(); pg.pts.forEach((p,i)=>{ const px=TX(p.t), py=edYV(g,p.v); if(i) x.lineTo(px,py); else x.moveTo(px,py); }); if(pg.touch) x.lineTo(TX(pg.t1),edYV(g,pg.pts[pg.pts.length-1].v)); x.stroke();
+    const on=edIsSel(pg.o) || (pg.pts.length>1 && pg.pts.every(p=>edIsSel(p.o))); x.strokeStyle=on?C.accent:C.pos; x.lineWidth=1.6; x.beginPath(); pg.pts.forEach((p,i)=>{ const px=TX(p.t), py=edYV(g,p.v); if(i) x.lineTo(px,py); else x.moveTo(px,py); }); if(pg.touch) x.lineTo(TX(pg.t1),edYV(g,pg.pts[pg.pts.length-1].v)); x.stroke();
     const vis=pg.pts.filter(p=>{ const px=TX(p.t); return px>=g.x0-6 && px<=g.x0+g.w+6; }).length;
-    for(const p of pg.pts){ const ps=p.o===sel; x.fillStyle=ps?C.accent:C.pos; const r=ps?4.5:vis>40?1.5:3; x.beginPath(); x.arc(TX(p.t),edYV(g,p.v),r,0,2*Math.PI); x.fill(); }
+    for(const p of pg.pts){ const ps=edPtSel(pg,p); x.fillStyle=ps?C.accent:C.pos; const r=ps?4.5:vis>40?1.5:3; x.beginPath(); x.arc(TX(p.t),edYV(g,p.v),r,0,2*Math.PI); x.fill(); }
   }
   x.restore();
   // control lane
@@ -10081,9 +10580,15 @@ function drawEd(){
   if(cp.length){ clip(g.x0,g.yC,g.w,EL.PAR);
     const yU=u=>edYU(g,u); x.strokeStyle=hexA(C.accent,0.6); x.lineWidth=1.4; x.beginPath();
     cp.forEach((p,i)=>{ const px=TX(p.t), py=yU(uOfK(ED.key,p.v)); if(i){ x.lineTo(px,yU(uOfK(ED.key,cp[i-1].v))); x.lineTo(px,py); } else x.moveTo(px,py); }); x.lineTo(g.x0+g.w,yU(uOfK(ED.key,cp[cp.length-1].v))); x.stroke();
-    for(const p of cp){ const on=p.o===sel; x.fillStyle=on?C.accent:C.ink; x.beginPath(); x.arc(TX(p.t),yU(uOfK(ED.key,p.v)),on?4.5:3,0,2*Math.PI); x.fill(); }
+    for(const p of cp){ const on=edIsSel(p.o); x.fillStyle=on?C.accent:C.ink; x.beginPath(); x.arc(TX(p.t),yU(uOfK(ED.key,p.v)),on?4.5:3,0,2*Math.PI); x.fill(); }
     x.restore(); }
   x.fillStyle=C.dim; x.fillText(ED.key?((SPECS[ED.key]&&SPECS[ED.key].label)||ED.key.toUpperCase()).slice(0,7):'CTRL',4,g.yC+8);
+  // the box being dragged to select (in the lane it started in)
+  const DB=ED.drag; if(DB && DB.kind==='box'){ const ly=DB.lane==='pos'?[g.yP,EL.POS]:DB.lane==='ctl'?[g.yC,EL.PAR]:[g.yN,EL.NOTES]; clip(g.x0,ly[0],g.w,ly[1]);
+    const a=Math.min(DB.x0,DB.bx1), b=Math.min(DB.y0,DB.by1), w=Math.abs(DB.bx1-DB.x0), hh=Math.abs(DB.by1-DB.y0);
+    x.setLineDash([4,3]); x.strokeStyle=C.accent; x.lineWidth=1; x.fillStyle=hexA(C.accent,0.1); x.fillRect(a,b,w,hh); x.strokeRect(a+0.5,b+0.5,w,hh); x.setLineDash([]);
+    if(w<3 && hh<3){ x.beginPath(); x.arc(DB.x0,DB.y0,12,0,2*Math.PI); x.stroke(); }   // hold registered: drag to select
+    x.restore(); }
   // how far each lane is zoomed, where its view sits (bar at the right edge), and the lane ↕ acts on
   // (above the BIG LANE arrows when the lane is tall enough)
   if(pb-pa<0.999){ x.fillStyle=C.accent; x.fillText(edFmtZ(1/(pb-pa)),4,EL.POS>=48?g.yP+EL.POS-26:g.yP+EL.POS-8); }
@@ -10111,12 +10616,14 @@ function drawEd(){
 // the selection's tools float just above it (below when there is no room): DUPLICATE, LENGTH, move, DELETE
 function edActUI(g,m,R){
   const L=edLayer(); let show=!!(L && ED.sel && !ED.drag && !fwEd.w.hidden);
-  const notes=show?edSelNotes(m):[], h=show?edSelHit():null; if(!notes.length && !h) show=false;
+  const notes=show?edSelNotes(m):[], h=show?edSelHit():null, A=show && !notes.length?edSelAuto(m):null, multi=!!A && A.n>1; if(!notes.length && !h && !multi) show=false;
   if(!show){ if(!edAct.hidden) edAct.hidden=true; return; }
-  const S=m.S, isN=notes.length>0, canDup=isN || h.type==='grp' || h.type==='tgrp', canLen=notes.some(n=>n.g.end), k=[isN,canDup,canLen].join();
+  const S=m.S, isN=notes.length>0, canDup=isN || (!multi && (h.type==='grp' || h.type==='tgrp')), canLen=notes.some(n=>n.g.end), k=[isN,canDup,canLen].join();
   if(k!==ED.actK || edAct.hidden){ ED.actK=k; edDup.hidden=!canDup; edLenG.hidden=!canLen; edAct.hidden=false; ED.actWH=[edAct.offsetWidth,edAct.offsetHeight]; }
   let x0=Infinity, x1=-Infinity, y0=Infinity, y1=-Infinity; const add=(a,b,c,d)=>{ x0=Math.min(x0,a); x1=Math.max(x1,b); y0=Math.min(y0,c); y1=Math.max(y1,d); };
   if(isN){ const rh=EL.NOTES/R.n; for(const n of notes){ const y=g.yN+(R.top-R.v(n.row))*rh, a=edTX(g,n.t0,S); add(a,Math.max(a+4,edTX(g,n.t1,S)),y,y+rh); } }
+  else if(multi){ const pt=(t,y)=>{ const xx=edTX(g,t,S); add(xx-6,xx+6,y-6,y+6); };
+    for(const q of A.pos) for(const p of q.pts) pt(p.t,edYV(g,p.v)); for(const t of A.taps) for(const p of t.pts) pt(p.t,edYV(g,p.v)); for(const p of A.ctl) pt(p.t,edYU(g,uOfK(ED.key,p.v))); }
   else { const xx=edTX(g,edSelT(h),S), yy=h.type==='cp'?edYU(g,uOfK(ED.key,h.p.v)):edYV(g,edSelV(h)); add(xx-6,xx+6,yy-6,yy+6); }
   const [bw,bh]=ED.actWH, cx=(Math.max(x0,g.x0)+Math.min(x1,g.x0+g.w))/2, ya=edClamp(y0,EL.RUL,g.H), yb=edClamp(y1,EL.RUL,g.H), cy=(ya+yb)/2;
   const rh=EL.NOTES/R.n, rects=m.notes.filter(n=>!edIsSel(n.o) && R.v(n.row)>=R.lo && R.v(n.row)<=R.hi).map(n=>{ const y=g.yN+(R.top-R.v(n.row))*rh, a=edTX(g,n.t0,S); return [a,y,Math.max(a+4,edTX(g,n.t1,S)),y+rh]; });
@@ -10263,6 +10770,12 @@ function edMove(px,py,auto){
     let dv=edVYu(g,py)-D.vp0; const nf=edSnapV(g,edClamp(D.first+dv,0,1)); dv=nf-D.first;
     D.grp.members.forEach((e,i)=>{ if(D.v0[i]===null) return; const v=edClamp(D.v0[i]+dv,0,1); if(h.type==='grp') e.v=v; else e.pos=v; });
   }
+  else if(h.type==='auto'){   // v50: every selected point by the same amount (the one you hold snaps)
+    const dt=still?0:edSnapT(D.lead.t+dT,src)-D.lead.t; let dv;
+    if(D.lane==='ctl') dv=edUY(g,py)-D.up0;
+    else { dv=edVYu(g,py)-D.vp0; dv=edSnapV(g,edClamp(D.lead.v+dv,0,1))-D.lead.v; }
+    edAutoApply(D.it,dt,dv);
+  }
   else if(h.type==='pt'){ D.ev.t=edClamp(D.t0+dT,D.lo,D.hi); D.ev.v=edSnapV(g,edVY(g,py)); }
   else if(h.type==='cp'){ D.ev.t=cl(D.t0+dT); D.ev.v=vOfK(ED.key,edUY(g,py),D.ev.v); }
   ED.ver++; if(!auto) drawEd();
@@ -10283,6 +10796,7 @@ function edDeleteGroups(os,say){ edBegin(); let k=0; for(const o of os){ const s
 function edDeleteSel(){
   const L=edLayer(); if(!L) return; const m=edModel(L), notes=edSelNotes(m);
   if(notes.length) { edDeleteGroups(notes.map(n=>n.o)); return; }
+  const A=edSelAuto(m); if(A.n>1){ edDeleteAuto(m,A); return; }
   const h=edSelHit(); if(h) edDouble(edGeo(),m,null,h,0,0);
 }
 function edDuplicate(){
@@ -10388,13 +10902,17 @@ edBox.addEventListener('pointerdown',e=>{
   if(!hit){
     if(lane==='notes' && ED.draw){ edAddDrag(e.pointerId,g,m,px,py); return; }
     const D=Object.assign(base,{kind:'pan',lane,t0:edXTu(g,px,S),vs:edSnapView(m),add:e.shiftKey||e.metaKey||e.ctrlKey}); ED.drag=D;
-    // on the notes: a mouse drag selects; a finger held still for a moment, then dragged, selects (moved at once, it scrolls)
-    if(lane==='notes'){ if(e.pointerType==='mouse'){ D.kind='box'; D.bx1=px; D.by1=py; }
+    // on the notes, and (v50) on the automation lanes: a mouse drag selects; a finger held still for a moment, then
+    // dragged, selects (moved at once, it scrolls)
+    if(lane==='notes' || lane==='pos' || lane==='ctl'){ if(e.pointerType==='mouse'){ D.kind='box'; D.bx1=px; D.by1=py; }
       else D.hold=setTimeout(()=>{ if(ED.drag===D && !D.moved && D.kind==='pan'){ D.kind='box'; D.bx1=D.x0; D.by1=D.y0; drawEd(); } },380); }
     return; }
   // ⇧ / ⌘ click: add or remove a note from the selection
   if(hit.type==='note' && !hit.end && !hit.start && (e.shiftKey||e.metaKey||e.ctrlKey)){
     const cur=[ED.sel,...ED.more].filter(o=>o && m.notes.some(n=>n.o===o)), i=cur.indexOf(hit.o); if(i>=0) cur.splice(i,1); else cur.push(hit.o); edSetSel(cur); renderEd(); return; }
+  const isA=hit.type==='pt'||hit.type==='grp'||hit.type==='tgrp'||hit.type==='cp';
+  if(isA && (e.shiftKey||e.metaKey||e.ctrlKey)){ edToggleAuto(m,hit,lane); renderEd(); return; }
+  if(isA && edAutoMulti(m,hit)){ edStartAuto(e.pointerId,g,m,hit,px,py); return; }
   edStart(e.pointerId,g,m,hit,px,py,{dup:e.altKey && hit.type==='note' && !hit.end && !hit.start});
 });
 edBox.addEventListener('pointermove',e=>{
@@ -10428,6 +10946,8 @@ const edEnd=e=>{
   if(D.kind==='edit'){
     const h=D.hit;
     if(D.added){ edCommit(D.say); ED.lastLen=D.grp.end.t-D.grp.start.t; }
+    else if(h.type==='auto' && D.moved){ edCommit(); }
+    else if(h.type==='auto'){ edCancel(D.selRaw,D.moreRaw); edSetSel([h.p?h.p.o:h.o]); }   // a tap: just this point
     else if(D.moved){ edCommit(D.dup?'Copied.':''); if(h.type==='note' && (h.end||h.start)) ED.lastLen=D.grp.end.t-D.grp.start.t; if(h.type==='vel') ED.lastVel=D.ev.vel; }
     else {
       edCancel(D.selRaw,D.moreRaw);
@@ -10441,6 +10961,16 @@ const edEnd=e=>{
   else if(D.kind==='adraw') edADrawEnd(D);
   else if(D.kind==='vpaint'){ if(D.hits) edCommit(D.hits+(ED.vlane==='chance'?' chances':' velocities')+' drawn.'); else edCancel(D.selRaw,D.moreRaw); }
   else if(D.kind==='gutter' && !D.moved && D.lane==='notes') edKeyTap(D);
+  else if(D.kind==='box' && (D.lane==='pos' || D.lane==='ctl')){
+    // v50: the points in the box (with ⇧ / ⌘: added to those already selected in this lane)
+    if(D.moved){ const L=edLayer(), mm=edModel(L), g=D.g, a=Math.min(D.x0,D.bx1), b=Math.max(D.x0,D.bx1), c=Math.min(D.y0,D.by1), d=Math.max(D.y0,D.by1), S=mm.S, got=[];
+      const inB=(px,py)=>px>=a && px<=b && py>=c && py<=d;
+      if(D.lane==='pos'){ for(const pg of mm.pos) for(const p of pg.pts) if(inB(edTX(g,p.t,S),edYV(g,p.v))) got.push(p.o);
+        for(const t of mm.taps) if(t.pts.some(p=>inB(edTX(g,p.t,S),edYV(g,p.v)))) got.push(t.o); }
+      else for(const p of (mm.params.get(ED.key)||[])) if(inB(edTX(g,p.t,S),edYU(g,uOfK(ED.key,p.v)))) got.push(p.o);
+      const own=edLaneObjs(mm,D.lane), prev=D.add?[ED.sel,...ED.more].filter(o=>o && own.has(o)):[]; edSetSel([...new Set([...prev,...got])]);
+      const n=edSelAuto(mm).n; msg(n?n+(n>1?' points selected: drag one to move them all, ⌫ to delete.':' point selected.'):'No points there.',2000); }
+    else if(!D.add) edSetSel([]); }
   else if(D.kind==='box'){
     if(D.moved){ const L=edLayer(), mm=edModel(L), R=edRows(mm), rh=EL.NOTES/R.n, g=D.g, a=Math.min(D.x0,D.bx1), b=Math.max(D.x0,D.bx1), c=Math.min(D.y0,D.by1), d=Math.max(D.y0,D.by1);
       const got=mm.notes.filter(n=>{ const y=g.yN+(R.top-R.v(n.row))*rh, x0=edTX(g,n.t0,mm.S), x1=Math.max(x0+4,edTX(g,n.t1,mm.S)); return x1>=a && x0<=b && y+rh>=c && y<=d; }).sort((p,q)=>p.t0-q.t0).map(n=>n.o);
@@ -10482,6 +11012,13 @@ function edReveal(){
 function edNudge(dt,dir){
   const L=edLayer(), h=edSelHit(); if(!L || !h) return; const src=L.src;
   const notes=edSelNotes(edModel(L)), Rn=edRows(edModel(L));
+  // v50: several automation points: the one leading (or the first) snaps, the rest follow
+  const A=notes.length?null:edSelAuto(edModel(L));
+  if(A && A.n>1){ const m=edModel(L), lead=edAutoLead(h.type==='cp'||h.type==='pt'||h.type==='tgrp'||h.type==='grp'?h:{type:'cp',p:A.ctl[0]});
+    edBegin(); const it=edAutoItems(m,A); let dT=0, dv=0;
+    if(dt) dT=ED.grid==='off'?dt:edSnapT(lead.t+dt,src)-lead.t;
+    if(dir){ if(A.lane==='ctl'){ const [ca,cb]=edCtlRange(); dv=dir*(cb-ca)/32; } else dv=edNextV(lead.v,dir)-lead.v; }
+    edAutoApply(it,dT,dv); edCommit(); edReveal(); renderEd(); return; }
   if(notes.length>1){   // several notes: the lead one snaps, the rest follow by the same amount
     const p=notes.find(n=>n.o===ED.sel)||notes[0]; const d=dt?(ED.grid==='off'?dt:edSnapT(p.t0+dt,src)-p.t0):0;
     edBegin();
@@ -10518,11 +11055,15 @@ $('#ed-del').addEventListener('click',()=>edDeleteSel());
 edDup.addEventListener('click',()=>edDuplicate());
 edSh.addEventListener('click',()=>edLen(-1)); edLg.addEventListener('click',()=>edLen(1));
 edDraw.addEventListener('click',()=>{ ED.draw=!ED.draw; renderEd(); msg(ED.draw?'DRAW: tap or drag on empty space to draw a note, tap a note to remove it. Two fingers or the ruler still scroll.':'DRAW off: tap a note to select it.',2600); });
-// keys, while the editor is open: ⌫ delete, ⌘D duplicate, ⌘A all notes, ← → move, ⇧← ⇧→ shorter / longer, ↑ ↓ note
+// keys, while the editor is open: ⌫ delete, ⌘D duplicate, ⌘A all notes (or every point of POSITION / CONTROL), ← → move, ⇧← ⇧→ shorter / longer, ↑ ↓ note
 document.addEventListener('keydown',e=>{
   if(fwEd.w.hidden || !sheetsClosed() || (e.target.closest && e.target.closest('input,select,textarea,.knob,.wave-box'))) return;
   const L=edLayer(); if(!L) return; const mod=e.metaKey||e.ctrlKey, k=e.key;
-  if(mod && !e.altKey && k.toLowerCase()==='a'){ e.preventDefault(); edSetSel(edModel(L).notes.slice().sort((a,b)=>a.t0-b.t0).map(n=>n.o)); renderEd(); return; }
+  if(mod && !e.altKey && k.toLowerCase()==='a'){ e.preventDefault(); const m=edModel(L);
+    // v50: in POSITION or CONTROL (the lane you last worked in), every point of it
+    if(ED.focus==='pos' || ED.focus==='ctl'){ const os=[]; if(ED.focus==='pos'){ for(const pg of m.pos) for(const p of pg.pts) os.push(p.o); for(const t of m.taps) os.push(t.o); } else for(const p of (m.params.get(ED.key)||[])) os.push(p.o);
+      edSetSel(os); msg(os.length?'Every point in '+LANE_NAME[ED.focus]+': drag one to move them all, ⌫ to delete.':'No points in that lane.',2000); renderEd(); return; }
+    edSetSel(m.notes.slice().sort((a,b)=>a.t0-b.t0).map(n=>n.o)); renderEd(); return; }
   if(!ED.sel || ED.drag) return;
   if(mod && !e.altKey && k.toLowerCase()==='d'){ e.preventDefault(); edDuplicate(); return; }
   if(mod || e.altKey) return;
@@ -10591,13 +11132,12 @@ edMaxUI(); edBigUI();
 $('#ed-undo').addEventListener('click',()=>{ undo(); renderEd(); }); $('#ed-redo').addEventListener('click',()=>{ redo(); renderEd(); });
 // DRAW in POSITION: a position jump at every GRID step under the stroke (a step sequence through the sample, snapped
 // by SNAP: onsets, zero crossings, the loop); with GRID OFF a jump every 1/64 of what you see. DRAW in CONTROL: a
-// point of the control at every GRID step (a staircase), or along the finger with GRID OFF. What was drawn before
-// in that stretch is replaced (position drags are kept). One UNDO step per stroke.
+// point of the control at every GRID step (a staircase), or along the finger with GRID OFF. Whatever was there before
+// in that stretch is replaced: v50 includes the points of drags recorded on the waveform (a drag left with no points
+// goes; drawn points inside a drag's time become its points). One UNDO step per stroke.
 function edADrawStart(base,lane,px,py){
   const sr=ED.sel, mr=new Set(ED.more); edBegin();
-  // where the drags across the waveform are (a jump inside one belongs to it and is left alone)
-  const iv=[]; let on=null; for(const e of ED.work){ if(e.k==='touch'){ if(e.on) on=e.t; else if(on!==null){ iv.push([on,e.t]); on=null; } } } if(on!==null) iv.push([on,base.S]);
-  ED.drag=Object.assign(base,{kind:'adraw',lane,lx:px,ly:py,steps:new Map(),made:new Set(),cut:0,iv,selRaw:sr,moreRaw:mr,lastT:-1e9});
+  ED.drag=Object.assign(base,{kind:'adraw',lane,lx:px,ly:py,steps:new Map(),made:new Set(),cut:0,selRaw:sr,moreRaw:mr,lastT:-1e9});
   edADraw(px,py);
 }
 function edADraw(px,py){
@@ -10605,8 +11145,7 @@ function edADraw(px,py){
   const xa=Math.min(D.lx,px), xb=Math.max(D.lx,px), ta=edXT(g,xa,S), tb=edXT(g,xb,S);
   const yAt=t=>{ const x=edTX(g,t,S), u=Math.abs(px-D.lx)>0.5?(x-D.lx)/(px-D.lx):1; return D.ly+(py-D.ly)*edClamp(u,0,1); };
   const val=y=>isPos?edSnapV(g,edVY(g,y)):vOfK(key,edUY(g,y),P[key]);
-  const inDrag=t=>D.iv.some(([a,b])=>t>=a && t<=b);
-  const mine=e=>e.k==='p' && e.key===key && !e.gone && !D.made.has(e) && !(isPos && inDrag(e.t));
+  const mine=e=>e.k==='p' && e.key===key && !e.gone && !D.made.has(e);
   const cut=(a,b)=>{ for(const e of ED.work) if(e.t>=a && e.t<b && mine(e)){ e.gone=true; D.cut++; } };
   const grid=ED.grid!=='off', st=grid?qStepMs(ED.grid,S):(isPos?Math.max(20,S/ED.zoom/64):0), g0=grid&&typeof src.ph0==='number'?src.ph0:0;
   if(st>0){
@@ -10625,6 +11164,8 @@ function edADraw(px,py){
 function edADrawEnd(D){
   if(!D.made.size && !D.cut){ edCancel(D.selRaw,D.moreRaw); return; }
   ED.work.sort((a,b)=>a.t-b.t);
+  // a drag on the waveform whose points were all drawn over goes too
+  if(D.lane==='pos') for(const grp of groupsOf(ED.work.filter(e=>!e.gone))) if(grp.kind==='pos' && grp.touch && !grp.members.some(e=>e.k==='p')) for(const e of grp.members) e.gone=true;
   const what=D.lane==='pos'?'position jump':'point';
   edCommit(D.made.size?`${D.made.size} ${what}${D.made.size>1?'s':''} drawn${D.cut?' (replacing '+D.cut+')':''}.`:D.cut+' removed.');
   renderEd();
@@ -10928,6 +11469,38 @@ edReady=true;
 // taken just before each change. A drag counts as one change. Playing positions and zoom are not undone.
 const undoBtn=$('#undo'), redoBtn=$('#redo');
 const undoStack=[], redoStack=[]; let undoKey='', undoT=0, undoing=false;
+// v50: UNDO kept every sample it had seen, up to 60 steps back: a set in which many files are loaded (long ones above
+// all: hundreds of MB each) kept them all, and an iPad closes a page that holds too much. Now the samples that only
+// UNDO holds (no player has them) are kept up to UNDO_KEEP, the most recent first; an older one is let go, and read
+// back from its file (or storage) if UNDO goes back to it.
+const UNDO_KEEP=160<<20;
+const sBytes=S=>{ if(!S) return 0; if(S._bytes) return S._bytes; let b=0; for(const x of S.chans) b+=x.byteLength||0; for(const a of S.an||[]) for(const k in a){ const v=a[k]; if(v && v.byteLength) b+=v.byteLength; } return S._bytes=b; };
+function undoTrim(){
+  const used=new Set(inst.map(J=>J.sample).filter(Boolean)), keep=new Set(), drop=new Set(); let tot=0;
+  const steps=[...[...undoStack].reverse(),...[...redoStack].reverse()];   // nearest first
+  for(const st of steps) for(const x of st.inst){ const S=x.sample; if(!S || x.sampleId==='demo' || used.has(S) || keep.has(S) || drop.has(S)) continue;
+    const b=sBytes(S); if(tot+b<=UNDO_KEEP){ tot+=b; keep.add(S); } else drop.add(S); }
+  if(drop.size) for(const st of steps) for(const x of st.inst) if(x.sample && drop.has(x.sample)){ x.sample=null; x.lazy=true; }
+}
+// a sample by its id: the one in memory, else read again from the file kept for it, or from storage
+async function sampleById(id,name){
+  let S=sampleCache.get(id); if(S) return S;
+  const k=bytesById.get(id), rec=k && (k.blob||k.bytes) ? k : await sampleFromIdb(id); if(!rec) return null;
+  const src=rec.blob||(k && k.bytes===rec.bytes?rec.bytes.slice(0):rec.bytes);
+  const q=await sampleFrom(src,name||rec.name,t=>msg(t)); S=q.S; sampleCache.set(id,S); if(q.id!==id) sampleCache.set(q.id,S);
+  return S;
+}
+// UNDO back to a sample that was let go: the step is taken at once, the sample follows when it is read
+function undoLater(i,x){
+  const J=inst[i], was=J.sampleId;
+  msg('Reading '+x.sampleName+' back…');
+  sampleById(x.sampleId,x.sampleName).then(S=>{
+    if(!S){ msg('Could not read '+x.sampleName+' back: its file is gone.',4000); return; }
+    x.sample=S; x.lazy=false;
+    if(J.sampleId===was) setSample(J,S,x.sampleId,x.sampleName,true);
+    msg('Undone: '+x.sampleName+' is back.',1800);
+  }).catch(()=>msg('Could not read '+x.sampleName+' back.',4000));
+}
 function undoSnap(){
   return {M:{len:M.len,manual:M.manual,bpm:M.bpm,sig:M.sig,bars:M.bars,sync:M.sync},inst:inst.map(J=>({P:Object.assign({},J.P),sample:J.sample,sampleId:J.sampleId,sampleName:J.sampleName,mute:J.mute,g:gSnap(J.G),slot:J.curSlot}))};
 }
@@ -10948,7 +11521,9 @@ function applyUndo(s){
     if(s.M.bpm){ M.bpm=s.M.bpm; M.sig=s.M.sig; M.bars=s.M.bars; M.sync=s.M.sync; }
     for(let i=0;i<NI;i++){
       const J=inst[i], x=s.inst[i], G=J.G;
-      if(J.sample!==x.sample) setSample(J,x.sample,x.sampleId,x.sampleName,true);
+      if(x.lazy && !x.sample){ const S=sampleCache.get(x.sampleId); if(S){ x.sample=S; x.lazy=false; } }
+      if(x.lazy && !x.sample){ if(J.sampleId!==x.sampleId) undoLater(i,x); }
+      else if(J.sample!==x.sample) setSample(J,x.sample,x.sampleId,x.sampleName,true);
       J.P=Object.assign({},x.P); sendTo(i,{type:'params',p:Object.assign({},J.P)});
       if(J.mute!==x.mute){ J.mute=x.mute; post({type:'mute',inst:i,on:J.mute}); }
       J.curSlot=x.slot;
@@ -11613,7 +12188,11 @@ keysBtn.addEventListener('click',()=>setTimeout(secApply,0));
 let secW=innerWidth; window.addEventListener('resize',()=>{ if(innerWidth!==secW){ secW=innerWidth; secBase.clear(); secApply(); } });
 secReady=true; secApply();
 
-window.__ws={gcNow:()=>gcSamples(),long:{pcmHead:b=>pcmHead(b),pcmPiece:(ab,h,n,c,f0)=>pcmPiece(ab,h,n,c,f0),get sids(){ return [...engSids]; },get mips(){ return [...engMips]; },zip:snap=>sessionZip(snap),fromIdb:id=>sampleFromIdb(id),MAX:MAX_SAMPLES},gest:{copy:()=>gCopy(I),paste:()=>gPaste(I),launch:id=>gLaunch(I,id),add:cl=>gAddLayer(I,cl),tap:(cl,i)=>{ const x=gRow(I.G,cl)[i]; if(x) gChip(I,x); },get buf(){ return gBuf; },fr:J=>gFr(J),name:(J,L)=>gName(J,L),snapshot:()=>snapshot(''),restore:o=>restoreSession(o,async()=>null),undo:()=>undo(),refit:(i,k)=>{ const J=inst[i]; gRefitL(J,J.G.layers[k]); },get cur(){ return I; }},get engHow(){ return engHow; },get engFrom(){ return engFrom; },spec:k=>SPECS[k],def:k=>DEFAULTS[k],get dsp(){ return DSP_SRC; },latParts:()=>latParts(),setWaveFull:on=>setWaveFull(on),get waveFull(){ return wvPanel.classList.contains('full'); },route:(i,s,d,a)=>setRoute(i,s,d,a),menvGeo:i=>MENV[i].geo(),get menvDrag(){ return [MENV[1].drag,MENV[2].drag]; },rackPack:()=>rackPack(),frGeo:()=>frGeo(),frMag:w=>frMag(w),get frDrag(){ return FR.drag; },get fPage(){ return fPage; },setFPage:p=>setFPage(p,true),feGeo:()=>feGeo(),get feDrag(){ return FE.drag; },setPal:id=>setPal(id),pals:PALS.map(p=>p.id),plCopy:()=>plCopy(),plPaste:()=>plPaste(),get plClip(){ return plClip; },get cpu(){ return CPU; },get engHow(){ return engHow; },send,vpHeal,get vp(){ return {STANDALONE,vpMax,vpW,low:dockLow()}; },get tabOrder(){ return tabOrder.slice(); },get secAll(){ return {inst:inst.map(J=>[...J.secs].sort()),page:[...secGlobal].sort(),keys:!dock.hidden}; },get aud(){ return {AUD,broken:audioBroken,wake:!!wakeLock,bg:!!(bgEl&&!bgEl.paused)}; },heal:()=>audioHeal(),breakAudio:()=>{ audioBroken=true; renderAudioState(); },get secs(){ return {min:[...I.secs,...secGlobal],solo:I.secSolo}; },get ctx(){ return ctx; },get nodeReady(){ return nodeReady; },inst,M,fakeLoad:m=>onLoad(m),get cpuSaid(){ return cpuSaid; },ed:{ED,EL,tool:t=>edTool(t),put:list=>{ const L=edLayer(); if(!L) return 0; edBegin(); const S=L.src.S; for(const x of list) edPutNote(x.n,x.t,x.len,x.vel||0.8,S,x.ex); edCommit(); renderEd(); return edModel(L).notes.length; },LMIN,newTake:()=>edNewTake(),findKey:ns=>edFindKey(ns),selRows:rs=>{ const L=edLayer(); if(!L) return 0; const m=edModel(L), got=m.notes.filter(n=>rs.includes(n.row)).sort((a,b)=>a.t0-b.t0).map(n=>n.o); edSetSel(got); renderEd(); return got.length; },selIdx:ix=>{ const L=edLayer(); if(!L) return 0; const ns=edModel(L).notes.slice().sort((a,b)=>a.t0-b.t0||a.row-b.row), got=ix.map(i=>ns[i]).filter(Boolean).map(n=>n.o); edSetSel(got); renderEd(); return got.length; },model:()=>{ const L=edLayer(); return L?edModel(L):null; },geo:()=>edGeo(),rows:()=>{ const L=edLayer(); return L?edRows(edModel(L)):null; },posRange:()=>edPosRange(),ctlRange:()=>edCtlRange(),targets:()=>edTargets(),tx:(t)=>{ const L=edLayer(); return edTX(edGeo(),t,L.src.S); },yv:v=>edYV(edGeo(),v),yu:u=>edYU(edGeo(),u)},get cur(){ return cur; },snapshot,selectInst,restoreSession,sessionZip,unzipBlob,undo,redo,get undoN(){ return undoStack.length; },takeZip,get takes(){ return takes; }};
+window.__ws={gcNow:()=>gcSamples(),auto:{m:()=>{ const L=edLayer(); if(!L || fwEd.w.hidden) return null; const m=edModel(L), g=edGeo(), S=m.S;
+    return {S,key:ED.key,focus:ED.focus,grid:ED.grid,draw:ED.draw,n:edSelAuto(m).n,g:{x0:g.x0,w:g.w,yP:g.yP,yC:g.yC,POS:EL.POS,PAR:EL.PAR},
+      pos:m.pos.map(pg=>({touch:!!pg.touch,t0:pg.t0,t1:pg.t1,pts:pg.pts.map(p=>({t:p.t,v:p.v,x:edTX(g,p.t,S),y:edYV(g,p.v),sel:edPtSel(pg,p)}))})),
+      ctl:[...m.params].map(([k,a])=>({k,pts:a.map(p=>({t:p.t,v:p.v,u:uOfK(k,p.v),x:edTX(g,p.t,S),y:edYU(g,uOfK(k,p.v)),sel:edIsSel(p.o)}))}))}; },
+  set:o=>{ Object.assign(ED,o); renderEd(); }},coop:{same:async(n,seed)=>{ let r=seed||1; const rnd=()=>{ r=(r*1103515245+12345)>>>0; return r/4294967296; }; const a=new Float32Array(n), b=new Float32Array(n); for(let i=0;i<n;i++){ const v=Math.sin(i*0.01*(1+rnd()))*0.5+(rnd()-0.5)*0.3; a[i]=v; b[i]=v; } const t0=performance.now(); const A=analyzeChannel(a,48000), t1=performance.now(); const B=await analyzeChannelCoop(b,48000), t2=performance.now(); const eq=(x,y)=>x.length===y.length && x.every((v,i)=>v===y[i]); const s1=summarize(A.y,4096), s2=await summarizeCoop(B.y,4096); return {n:A.n,bounds:eq(A.bounds,B.bounds),rms:eq(A.rms,B.rms),orderRms:eq(A.orderRms,B.orderRms),orderLen:eq(A.orderLen,B.orderLen),y:eq(A.y,B.y),sum:eq(s1.mn,s2.mn)&&eq(s1.mx,s2.mx),ms:[Math.round(t1-t0),Math.round(t2-t1)]}; }},live:{get cpu(){ return CPU; },get M(){ return M; },get ctx(){ return ctx; },get node(){ return node; },restart:()=>restartAudio(),allOff:()=>allOff(),gs:()=>inst.map(J=>({play:!!J.G.play,td:!!J.td,touch:!!J.G.touchOn,layers:J.G.layers.length,playing:!!J.playing,eng:J.P.eng,name:J.sampleName}))},fmt:{sniff:b=>sniff(b),alac:b=>alacInfo(b),raw:async b=>{ const h=await pcmHead(b).catch(()=>null); if(h) return {sr:h.sr,...(await pcmChans(b,h,'t',null))}; const al=await alacInfo(b); if(!al) return null; return {sr:al.sr,...(await alacChans(b,al,'t',null))}; },from:(b,n)=>sampleFrom(b,n||'t',null),fail:(n,k)=>failNote(n,k)},long:{pcmHead:b=>pcmHead(b),pcmPiece:(ab,h,n,c,f0)=>pcmPiece(ab,h,n,c,f0),get sids(){ return [...engSids]; },get mips(){ return [...engMips]; },zip:snap=>sessionZip(snap),fromIdb:id=>sampleFromIdb(id),MAX:MAX_SAMPLES},gest:{copy:()=>gCopy(I),paste:()=>gPaste(I),launch:id=>gLaunch(I,id),add:cl=>gAddLayer(I,cl),tap:(cl,i)=>{ const x=gRow(I.G,cl)[i]; if(x) gChip(I,x); },get buf(){ return gBuf; },fr:J=>gFr(J),name:(J,L)=>gName(J,L),snapshot:()=>snapshot(''),restore:o=>restoreSession(o,async()=>null),undo:()=>undo(),refit:(i,k)=>{ const J=inst[i]; gRefitL(J,J.G.layers[k]); },get cur(){ return I; }},get engHow(){ return engHow; },get engFrom(){ return engFrom; },spec:k=>SPECS[k],def:k=>DEFAULTS[k],get dsp(){ return DSP_SRC; },latParts:()=>latParts(),setWaveFull:on=>setWaveFull(on),get waveFull(){ return wvPanel.classList.contains('full'); },route:(i,s,d,a)=>setRoute(i,s,d,a),menvGeo:i=>MENV[i].geo(),get menvDrag(){ return [MENV[1].drag,MENV[2].drag]; },rackPack:()=>rackPack(),frGeo:()=>frGeo(),frMag:w=>frMag(w),get frDrag(){ return FR.drag; },get fPage(){ return fPage; },setFPage:p=>setFPage(p,true),feGeo:()=>feGeo(),get feDrag(){ return FE.drag; },setPal:id=>setPal(id),pals:PALS.map(p=>p.id),plCopy:()=>plCopy(),plPaste:()=>plPaste(),get plClip(){ return plClip; },get cpu(){ return CPU; },get engHow(){ return engHow; },send,vpHeal,get vp(){ return {STANDALONE,vpMax,vpW,low:dockLow()}; },get tabOrder(){ return tabOrder.slice(); },get secAll(){ return {inst:inst.map(J=>[...J.secs].sort()),page:[...secGlobal].sort(),keys:!dock.hidden}; },get aud(){ return {AUD,broken:audioBroken,wake:!!wakeLock,bg:!!(bgEl&&!bgEl.paused)}; },heal:()=>audioHeal(),breakAudio:()=>{ audioBroken=true; renderAudioState(); },get secs(){ return {min:[...I.secs,...secGlobal],solo:I.secSolo}; },get ctx(){ return ctx; },get nodeReady(){ return nodeReady; },inst,M,fakeLoad:m=>onLoad(m),get cpuSaid(){ return cpuSaid; },ed:{ED,EL,tool:t=>edTool(t),put:list=>{ const L=edLayer(); if(!L) return 0; edBegin(); const S=L.src.S; for(const x of list) edPutNote(x.n,x.t,x.len,x.vel||0.8,S,x.ex); edCommit(); renderEd(); return edModel(L).notes.length; },LMIN,newTake:()=>edNewTake(),findKey:ns=>edFindKey(ns),selRows:rs=>{ const L=edLayer(); if(!L) return 0; const m=edModel(L), got=m.notes.filter(n=>rs.includes(n.row)).sort((a,b)=>a.t0-b.t0).map(n=>n.o); edSetSel(got); renderEd(); return got.length; },selIdx:ix=>{ const L=edLayer(); if(!L) return 0; const ns=edModel(L).notes.slice().sort((a,b)=>a.t0-b.t0||a.row-b.row), got=ix.map(i=>ns[i]).filter(Boolean).map(n=>n.o); edSetSel(got); renderEd(); return got.length; },model:()=>{ const L=edLayer(); return L?edModel(L):null; },geo:()=>edGeo(),rows:()=>{ const L=edLayer(); return L?edRows(edModel(L)):null; },posRange:()=>edPosRange(),ctlRange:()=>edCtlRange(),targets:()=>edTargets(),tx:(t)=>{ const L=edLayer(); return edTX(edGeo(),t,L.src.S); },yv:v=>edYV(edGeo(),v),yu:u=>edYU(edGeo(),u)},get cur(){ return cur; },snapshot,selectInst,restoreSession,sessionZip,unzipBlob,undo,redo,get undoN(){ return undoStack.length; },takeZip,get takes(){ return takes; }};
 })();
 // ==/UI==
 </script>

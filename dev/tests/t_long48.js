@@ -95,10 +95,10 @@ function longWav(file,secs){
   ok(drawn.every(x=>x.lit>1000) && new Set(drawn.map(x=>x.h)).size===3 && drawn[2].spp<1.5,`the waveform draws far out, nearer and sample by sample from its 16 bits (${drawn.map(x=>x.spp.toFixed(1)+' per px').join(' / ')})`);
   // SAMPLER SLICE finds slices in it; ANTI-ALIAS makes its copies once
   await page.click('#seg-eng button:nth-child(3)'); await W(300);
-  const sl=await ev(async()=>{ const b=[...document.querySelectorAll('#seg-spMode button')].find(x=>/SLICE/i.test(x.textContent)); if(b) b.click(); await new Promise(r=>setTimeout(r,1500)); return {n:(__ws.inst[1].P.spSl||[]).length,mode:__ws.inst[1].P.spMode}; });
+  const sl=await ev(async()=>{ const b=[...document.querySelectorAll('#seg-spMode button')].find(x=>/SLICE/i.test(x.textContent)); if(b) b.click(); for(let k=0;k<100 && !(__ws.inst[1].P.spSl||[]).length;k++) await new Promise(r=>setTimeout(r,150)); return {n:(__ws.inst[1].P.spSl||[]).length,mode:__ws.inst[1].P.spMode}; });   // v50: found in slices, a moment later
   ok(sl.mode==='slice' && sl.n>=8,`SAMPLER SLICE finds the plucks (${sl.n} slices)`);
   await page.click('#seg-eng button:nth-child(2)'); await W(300);
-  await page.click('#seg-grAA button:nth-child(2)'); await W(900);
+  await page.click('#seg-grAA button:nth-child(2)'); await page.waitForFunction(()=>__ws.long.mips.length>0,null,{timeout:20000}).catch(()=>{}); await W(300);   // v50: made in slices
   const aa=await ev(()=>({mips:__ws.long.mips,sid:__ws.inst[1].sample.sid,on:__ws.inst[1].P.grAA,page:!!__ws.inst[1].sample.mips}));
   ok(aa.on && aa.mips.length===1 && aa.mips[0]===aa.sid && !aa.page,`ANTI-ALIAS copies are made once and moved to the engine; the page keeps none (${JSON.stringify(aa)})`);
   const gtone=await ev(async()=>{ const J=__ws.inst[1]; let pk=0; document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',code:'KeyK'})); for(let k=0;k<12;k++){ await new Promise(r=>setTimeout(r,50)); if(J.st) pk=Math.max(pk,J.st.pkL||0,J.st.pkR||0); } document.dispatchEvent(new KeyboardEvent('keyup',{key:'k',code:'KeyK'})); return pk; });
